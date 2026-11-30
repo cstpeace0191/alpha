@@ -280,6 +280,7 @@ dev · stg · prod 에 올라간 이미지가 모두 **같은 SHA** 인지 Confi
 | `Required test coverage of 80% not reached` (backend) | 커버리지 80% 미만 | 테스트 추가 |
 | 스모크 테스트 20초 초과 (docker) | 컨테이너 기동 실패 | 로그의 `docker logs todo` 출력 확인 |
 | `denied: permission_denied` (publish) | 패키지가 다른 저장소에 연결됨 · 권한 없음 | 패키지 설정 *Manage Actions access* 에 이 저장소를 Write 로 추가 |
+| 같은 SHA 로 promote 재실행 시 `git push` 거부 (구버전) | 이전 실행이 만든 `promote/<env>-<sha>` 브랜치가 남아 있음 | 현재 워크플로는 봇 브랜치를 `--force` 로 덮어쓰고, 열린 PR 이 있으면 새로 만들지 않고 그 PR 링크만 출력 |
 | `Repository not found` / `Bad credentials` (promote) | `CONFIG_REPO_TOKEN` 미등록 · 만료 · 대상 저장소 미포함 | PAT 재발급 후 Secret 갱신 |
 | `images[].name 이 '…' 인 항목이 정확히 1개여야` (promote) | `env.IMAGE`와 Config 저장소 이미지 이름 불일치 · 중복 | 두 이름을 똑같이 맞춤 |
 | backend · client 는 성공인데 docker · publish · promote 가 `skipped`, 패키지 미게시 | job `if`가 생략되어 위쪽 `check-inputs`의 `skipped`가 전파됨 | docker · publish 에 `!cancelled() && needs.<job>.result == 'success'` 조건 명시 (현재 파일에 반영됨) |
@@ -375,29 +376,68 @@ gh secret list -R cstpeace0191/todo-lab9                    # CONFIG_REPO_TOKEN 
     if: ${{ !cancelled() && needs.docker.result == 'success' && github.event_name != 'pull_request' }}
   ```
 
-### 8.5 결과 (push `605d8b8`, run 46375308188)
+### 8.5 첫 성공 (push `605d8b8`, run 46375308188) — 이름 변경 전
+
+이때는 이미지가 `ghcr.io/cstpeace0191/todo-app-fastapi`, Config 저장소가 `todo-app-fastapi-config` 였습니다.
 
 | job | 결과 |
 |---|---|
 | check-inputs | skipped (push 이므로 정상) |
 | backend (3.13) · backend (3.14) · client | ✅ success |
 | docker | ✅ success — 빌드 1회 + 스모크 테스트 |
-| publish | ✅ success — `ghcr.io/cstpeace0191/todo-lab:605d8b8…` · `:main` |
+| publish | ✅ success — `ghcr.io/cstpeace0191/todo-app-fastapi:605d8b8…` · `:main` |
+| promote | ✅ success — 승격 PR #1 `promote(dev): todo-app 605d8b8` 생성 |
+
+PR #1 은 이름 변경 후 옛 이미지 이름을 가리키게 되어 **머지하지 않고 닫았습니다.**
+
+### 8.6 이름 변경 — `todo-app-fastapi` → `todo-lab`
+
+이미지를 `ghcr.io/cstpeace0191/todo-lab`, Config 저장소를 `todo-lab-config` 로 바꿨습니다 (커밋 `4d6a641`).
+
+- **App 저장소**: 워크플로 `env.IMAGE` · `env.CONFIG_REPO`, `compose-prod-GitHub.yml`, 이 문서.
+- **Config 저장소**: `gh repo rename todo-lab-config` 후, `base/deployment.yaml` · `overlays/*/kustomization.yaml` 의 이미지 이름. 저장소 이름을 바꾸면 GitHub 가 옛 주소를 리다이렉트하지만, 워크플로 · Argo CD 설정은 새 이름으로 고칩니다.
+- **PAT**: Fine-grained PAT 는 저장소 ID 로 연결되므로 저장소 이름을 바꿔도 다시 만들 필요가 없습니다.
+
+### 8.7 이름 변경 후 publish 실패 — `permission_denied: write_package`
+
+`todo-lab` 패키지는 **이전 실습 저장소(`todo-lab-old`)에서 이미 만들어져** 그 저장소에 연결되어 있었습니다. 다른 저장소의 `GITHUB_TOKEN` 은 기본적으로 이 패키지에 쓸 수 없습니다.
+
+```
+denied: permission_denied: write_package
+```
+
+| 시도 | 조치 | 결과 |
+|---|---|---|
+| 1 | — | ❌ publish 실패 (promote 는 건너뜀) |
+| 2 | 패키지 설정 → **Manage Actions access** → `todo-lab9` 추가 (Role: **Read**) | ❌ 같은 오류 — Read 로는 push 불가 |
+| 3 | Role 을 **Write** 로 변경 | ✅ 성공 |
+
+- 경로: https://github.com/users/cstpeace0191/packages/container/package/todo-lab → **Package settings → Manage Actions access → Add Repository**. 웹 UI 에서만 바꿀 수 있습니다.
+- 재실행은 실패한 job 만: `gh run rerun <run-id> -R cstpeace0191/todo-lab9 --failed`. docker job 이 넘긴 이미지 파일(artifact)을 그대로 쓰므로 다시 빌드하지 않습니다.
+- 패키지를 새로 만드는 경우(처음 push)에는 push 한 저장소에 자동으로 연결되어 이 설정이 필요 없습니다.
+
+### 8.8 최종 결과 (push `4d6a641`, run 46377294091 attempt 3)
+
+| job | 결과 |
+|---|---|
+| check-inputs | skipped (push 이므로 정상) |
+| backend (3.13) · backend (3.14) · client · docker | ✅ success (attempt 1) |
+| publish | ✅ success — `ghcr.io/cstpeace0191/todo-lab:4d6a641…` · `:main` |
 | promote | ✅ success — Config 저장소에 승격 PR 생성 |
 
 - **패키지**: https://github.com/users/cstpeace0191/packages/container/package/todo-lab (visibility: **public**)
-- **승격 PR**: `todo-lab-config` #1 `promote(dev): todo-app 605d8b8` (브랜치 `promote/dev-605d8b8`)
+- **승격 PR**: `todo-lab-config` #2 `promote(dev): todo-app 4d6a641` (브랜치 `promote/dev-4d6a641`)
   ```diff
    images:
      - name: ghcr.io/cstpeace0191/todo-lab
-  -    newTag: main   # 첫 승격 PR 이 커밋 SHA 로 교체
-  +    newTag: 605d8b8fbab0186fb7540cdd2cdc6f6e7ddba317 # 첫 승격 PR 이 커밋 SHA 로 교체
+  -    newTag: main
+  +    newTag: 4d6a64171854c0eb053b898d91b2bd388e606cb1
   ```
-- 이 PR 을 머지하면 Argo CD 가 `todo-dev` 를 이 이미지로 동기화합니다. 이후 stg · prod 는 5장 순서대로 **같은 SHA** 로 수동 승격합니다.
+- 이 PR 을 머지하면 Argo CD 가 `todo-dev` 를 이 이미지로 동기화합니다 (Argo CD 에 `todo-lab-config` 가 자격 증명과 함께 등록되어 있어야 함). 이후 stg · prod 는 5장 순서대로 **같은 SHA** 로 수동 승격합니다.
 
 ```bash
 # 확인 명령
 gh run list -R cstpeace0191/todo-lab9 --workflow ci-build-promote-publish.yml -L 3
 gh api user/packages/container/todo-lab --jq .visibility
-gh pr list -R cstpeace0191/todo-lab-config
+gh pr list -R cstpeace0191/todo-lab-config --state all
 ```

@@ -268,7 +268,10 @@ jobs:
           git switch -c "$BRANCH"
           gh auth setup-git             # 이 step 의 GH_TOKEN 으로만 git push 인증
           git commit -am "promote(${TARGET_ENV}): todo-app ${SHORT}"
-          git push origin "$BRANCH"
+          # 같은 SHA 로 재실행해도 실패하지 않도록: 봇 전용 브랜치는 덮어쓰고(--force), 열린 PR 이 있으면 새로 만들지 않는다
+          git push --force origin "$BRANCH"
+          PR_URL=$(gh pr list --repo "$CONFIG_REPO" --head "$BRANCH" --state open --json url --jq '.[0].url // ""')
+          if [ -n "$PR_URL" ]; then echo "열린 승격 PR 이 이미 있어 브랜치만 갱신했습니다: $PR_URL"; exit 0; fi
           gh pr create --repo "$CONFIG_REPO" --base main --head "$BRANCH" \
             --title "promote(${TARGET_ENV}): todo-app ${SHORT}" \
             --body "Source: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${IMAGE_TAG} · 머지하면 Argo CD 가 todo-${TARGET_ENV} 에 동기화, 롤백은 이 PR 의 머지 커밋 revert"
