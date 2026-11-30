@@ -59,7 +59,7 @@ GAR_IMAGE: asia-northeast3-docker.pkg.dev/ssu-agent-vertex-12345/suntaechung-rep
 현재 프로젝트에 있는 workload identity pool 은 GKE 용(`ssu-agent-vertex-12345.svc.id.goog`) 하나뿐이라 GitHub 용 pool 을 새로 만듭니다.
 
 ```bash
-P=ssu-agent-vertex-12345; PN=1008280623664; REPO=csthope0191/todo-lab9
+P=ssu-agent-vertex-12345; PN=1008280623664; REPO=cstpeace0191/todo-lab9
 SA=github-publisher@$P.iam.gserviceaccount.com
 
 # ① GitHub OIDC 를 믿는 pool · provider — 이 저장소에서 온 토큰만 받는다

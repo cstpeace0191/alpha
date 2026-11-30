@@ -24,7 +24,7 @@ REPO = Path(__file__).resolve().parent.parent
 SOURCE_COMPOSE = REPO / "compose-prod-build.yml" if (REPO / "compose-prod-build.yml").is_file() else REPO / "compose-local_kind.yaml"
 CHART_OUT = REPO / "charts" / "getting-started-todo-app-fastapi-claude.local_kind"
 PROJECT_DIR_NAME = "getting-started-todo-app-fastapi-claude"
-DEFAULT_ICON = "https://raw.githubusercontent.com/csthope0191/getting-started-todo-app-fastapi-claude/main/client/public/favicon.ico"
+DEFAULT_ICON = "https://raw.githubusercontent.com/cstpeace0191/getting-started-todo-app-fastapi-claude/main/client/public/favicon.ico"
 
 
 def main() -> int:

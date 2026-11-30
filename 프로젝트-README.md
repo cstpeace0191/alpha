@@ -246,7 +246,7 @@ erDiagram
 프로젝트를 실행하려면 Docker Desktop 을 설치한 뒤 다음 명령을 실행하세요.
 
 ```
-git clone https://github.com/csthope0191/getting-started-todo-app-fastapi-claude
+git clone https://github.com/cstpeace0191/getting-started-todo-app-fastapi-claude
 cd getting-started-todo-app-fastapi-claude
 docker compose up --watch
 ```
@@ -447,12 +447,12 @@ docker compose -f compose-prod-build.yml up --build
 | 대상 레지스트리 | 이미지 전체 이름 | 사용하는 YAML |
 |-----------------|------------------|---------------|
 | 로컬 | `todo-lab-ai:prod` | `compose-prod-build.yml`, `kind-deployment-Local.yaml` |
-| GitHub (ghcr.io) | `ghcr.io/<Your registry>/todo-lab-ai:prod` (예: `ghcr.io/csthope0191/todo-lab-ai:prod`) | `compose-prod-GitHub.yml`, `GKE-deployment-GitHub.yaml` |
+| GitHub (ghcr.io) | `ghcr.io/<Your registry>/todo-lab-ai:prod` (예: `ghcr.io/cstpeace0191/todo-lab-ai:prod`) | `compose-prod-GitHub.yml`, `GKE-deployment-GitHub.yaml` |
 | GCP Artifact Registry | `asia-northeast3-docker.pkg.dev/<Your GCP Project ID>/<Your name-repo>/todo-lab-ai:prod` (예: `asia-northeast3-docker.pkg.dev/ssu-agent-vertex-12345/suntaechung-repo/todo-lab-ai:prod`) | `compose-prod-GCPRegistry.yml`, `GKE-deployment-GCP.yaml` |
 
 ### GitHub 레지스트리(ghcr.io)에 이미지 push 하기
 
-`<Your registry>` 는 본인의 GitHub 사용자명(또는 조직명)입니다. 이 문서에서는 예시로 `csthope0191` 을 사용합니다.
+`<Your registry>` 는 본인의 GitHub 사용자명(또는 조직명)입니다. 이 문서에서는 예시로 `cstpeace0191` 을 사용합니다.
 레지스트리 주소와 사용자명은 **반드시 소문자**여야 합니다.
 
 **1) 이미지 빌드** — 이미 `docker compose -f compose-prod-build.yml build` 를 했다면 `todo-lab-ai:prod` 가 만들어져 있습니다. 직접 빌드하려면:
@@ -466,7 +466,7 @@ docker build --target final -t todo-lab-ai:prod .
 ```
 docker tag todo-lab-ai:prod ghcr.io/<Your registry>/todo-lab-ai:prod
 # 예시
-docker tag todo-lab-ai:prod ghcr.io/csthope0191/todo-lab-ai:prod
+docker tag todo-lab-ai:prod ghcr.io/cstpeace0191/todo-lab-ai:prod
 ```
 
 **3) Docker 에서 GitHub 인증** — GitHub 비밀번호는 사용할 수 없고 **Personal Access Token(classic)** 이 필요합니다.
@@ -488,7 +488,7 @@ macOS / Linux / Git Bash:
 export GHCR_TOKEN=ghp_xxxxxxxxxxxxxxxxxxxx
 echo $GHCR_TOKEN | docker login ghcr.io -u <Your registry> --password-stdin
 # 예시
-echo $GHCR_TOKEN | docker login ghcr.io -u csthope0191 --password-stdin
+echo $GHCR_TOKEN | docker login ghcr.io -u cstpeace0191 --password-stdin
 
 ```
 
@@ -499,7 +499,7 @@ echo $GHCR_TOKEN | docker login ghcr.io -u csthope0191 --password-stdin
 ```
 docker push ghcr.io/<Your registry>/todo-lab-ai:prod
 # 예시
-docker push ghcr.io/csthope0191/todo-lab-ai:prod
+docker push ghcr.io/cstpeace0191/todo-lab-ai:prod
 ```
 
 push 가 끝나면 GitHub 프로필의 **Packages** 탭에서 `todo-lab-ai` 를 확인할 수 있습니다.
@@ -637,7 +637,7 @@ GKE 에서는 `GKE-deployment-GCP.yaml` 의 `image:` 가 위 이미지를 가리
 기본 서비스 계정으로 같은 프로젝트의 Artifact Registry 를 읽을 수 있습니다. (다른 프로젝트라면 해당 서비스 계정에
 `roles/artifactregistry.reader` 를 부여하세요.)
 
-> **YAML 수정 안내**: 본인 환경에서는 `compose-prod-GitHub.yml`, `GKE-deployment-GitHub.yaml` 의 `csthope0191`,
+> **YAML 수정 안내**: 본인 환경에서는 `compose-prod-GitHub.yml`, `GKE-deployment-GitHub.yaml` 의 `cstpeace0191`,
 > `compose-prod-GCPRegistry.yml`, `GKE-deployment-GCP.yaml` 의 `ssu-agent-vertex-12345` / `suntaechung-repo` 를
 > 본인의 `<Your registry>`, `<Your GCP Project ID>`, `<Your name-repo>` 값으로 바꿔 사용하세요.
 

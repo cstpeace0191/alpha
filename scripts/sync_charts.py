@@ -302,7 +302,7 @@ CONFIGS = {
         "storage_size": "1Gi",
     },
     "getting-started-todo-app-fastapi-claude.github_kind": {
-        "backend_image": "ghcr.io/csthope0191/todo-lab-ai",
+        "backend_image": "ghcr.io/cstpeace0191/todo-lab-ai",
         "backend_tag": "prod",
         "backend_pull_policy": "Always",
         "storage_class": "standard",

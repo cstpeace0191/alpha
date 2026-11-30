@@ -50,8 +50,8 @@ concurrency:
 
 env:
   # 태그(:xxx) 없이 이름만. todo-lab-config 의 overlays/*/kustomization.yaml images[].name 과 정확히 같아야 한다
-  IMAGE: ghcr.io/csthope0191/todo-lab
-  CONFIG_REPO: csthope0191/todo-lab-config
+  IMAGE: ghcr.io/cstpeace0191/todo-lab
+  CONFIG_REPO: cstpeace0191/todo-lab-config
   # GCP Artifact Registry (publish 에서 ghcr 와 같은 이미지를 추가로 push). 승격 대상은 위 IMAGE(ghcr) 그대로
   GAR_REGISTRY: asia-northeast3-docker.pkg.dev
   GAR_IMAGE: asia-northeast3-docker.pkg.dev/ssu-agent-vertex-12345/suntaechung-repo/todo-lab

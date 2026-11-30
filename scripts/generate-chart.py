@@ -20,7 +20,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 KATENARY = REPO / "katenary.exe"
 PROJECT_DIR_NAME = "getting-started-todo-app-fastapi-claude"
-DEFAULT_ICON = "https://raw.githubusercontent.com/csthope0191/getting-started-todo-app-fastapi-claude/main/client/public/favicon.ico"
+DEFAULT_ICON = "https://raw.githubusercontent.com/cstpeace0191/getting-started-todo-app-fastapi-claude/main/client/public/favicon.ico"
 
 ENV_CONFIGS = {
     "local_kind": {
