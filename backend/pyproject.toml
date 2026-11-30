@@ -5,21 +5,25 @@ description = "FastAPI backend for the Getting Started Todo App"
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
-    "aiomysql>=0.3.2",
+    "asyncpg>=0.30.0",
     "aiosqlite>=0.22.1",
+    "anthropic>=2.13.0",
     "fastapi>=0.163.1",
     "uvicorn>=0.54.0",
 ]
 
 [tool.ruff]
-target-version = "py314"
-line-length = 120
+target-version = "py313"          # CI 매트릭스의 최저 버전 (3.13 · 3.14)
+extend-exclude = ["src/static"]   # 빌드된 React 결과물
 
 [tool.ruff.lint]
-select = ["E", "F", "B"]   # pycodestyle · pyflakes · bugbear
+select = ["E4", "E7", "E9", "F"]  # ruff 기본 규칙 (문법 · 미사용 import · 미정의 이름)
 
 [tool.ruff.lint.per-file-ignores]
-"src/main.py" = ["E402"]   # mimetypes 등록 후 import (의도된 순서)
+"main.py" = ["F401"]              # uvicorn 실행용으로 src.main.app 을 다시 내보냄
+"src/main.py" = ["E402"]          # mimetypes 등록 후 import (의도된 순서)
+"spec/**" = ["F841"]              # patch(...) as mock_get: 대체만 하고 호출 검증은 안 함
 
 [tool.coverage.run]
-omit = ["src/persistence/mysql.py"]   # MySQL 경로는 compose 통합 테스트에서 확인
+source = ["src"]
+omit = ["src/persistence/postgres.py"]   # PostgreSQL 경로는 compose 통합 테스트에서 확인

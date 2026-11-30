@@ -93,13 +93,11 @@ RUN pip install -r requirements.txt
 ###################################################
 # Stage: backend-dev
 #
-# This stage is used for development and testing of the backend. It adds the
-# test dependencies from requirements-dev.txt (which includes requirements.txt)
-# and runs main.py, which starts uvicorn with --reload enabled.
+# This stage is used for development and testing of the backend. Test packages
+# are already installed in backend-deps from requirements.txt. It runs main.py,
+# which starts uvicorn with --reload enabled.
 ###################################################
 FROM backend-deps AS backend-dev
-COPY backend/requirements-dev.txt ./
-RUN pip install -r requirements-dev.txt
 COPY backend/main.py backend/pytest.ini ./
 COPY backend/spec ./spec
 COPY backend/src ./src
