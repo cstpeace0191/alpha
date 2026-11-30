@@ -36,7 +36,7 @@
 | 저장소 | 담는 것 | 누가 바꾸나 |
 |---|---|---|
 | App 저장소 (`todo-lab9`) | 소스 코드 · Dockerfile · 이 워크플로 | 개발자 PR |
-| Config 저장소 (`todo-app-config`) | 쿠버네티스 매니페스트 — "각 환경에 **어떤 이미지 태그**를 띄울지" | **승격 PR** |
+| Config 저장소 (`todo-app-fastapi-config`) | 쿠버네티스 매니페스트 — "각 환경에 **어떤 이미지 태그**를 띄울지" | **승격 PR** |
 
 승격은 Config 저장소의 `overlays/<env>/kustomization.yaml` 에서 **`newTag` 한 줄을 바꾸는 PR** 입니다.
 
@@ -145,7 +145,7 @@ concurrency:
 ```yaml
 env:
   IMAGE: ghcr.io/cstpeace0191/todo-app-fastapi
-  CONFIG_REPO: cstpeace0191/todo-app-config
+  CONFIG_REPO: cstpeace0191/todo-app-fastapi-config
 ```
 - `IMAGE`: **태그 없이 이름만** 씁니다 (`:main`, `:prod` 를 붙이면 `…:main:<SHA>` 같은 잘못된 이름이 됨). Config 저장소의 `base/deployment.yaml` 이미지와 `overlays/*/kustomization.yaml`의 `images[].name`과 **정확히 같아야** 합니다.
 - `CONFIG_REPO`: 승격 PR 을 올릴 Config 저장소.
@@ -185,7 +185,13 @@ env:
 - **단계**: Node 22 설정 (`npm` 캐시) → `npm ci --ignore-scripts`(lock 그대로 설치, 설치 스크립트 차단) → `lint` → `typecheck` → `build`.
 
 ### 4.3 `docker` — 이미지 빌드 (단 1회) + 스모크 테스트
-- **실행 조건**: `needs: [backend, client]` — 세 검사 job 이 **모두 성공**해야 실행. 하나라도 실패하거나 건너뛰면 같이 건너뜁니다. → **테스트 성공 후에만 빌드**.
+- **실행 조건**
+  ```yaml
+  needs: [backend, client]
+  if: ${{ !cancelled() && needs.backend.result == 'success' && needs.client.result == 'success' }}
+  ```
+  - 세 검사 job 이 **모두 성공**해야 실행 → **테스트 성공 후에만 빌드**.
+  - `if`를 생략하면 안 됩니다. 기본 조건 `success()`는 `needs` 체인 **위쪽 전체**를 보기 때문에, PR · push 에서 `check-inputs`가 `skipped`이면 backend · client 가 성공해도 docker 가 같이 `skipped` 됩니다. 그러면 publish · promote 도 건너뛰어 **이미지가 게시되지 않고**, 필수 검사 `docker`도 `skipped`(=통과 취급)가 되어 PR 게이트가 무력화됩니다.
 - **권한**: `contents: read` — push 권한이 없습니다.
 - **단계**
   1. 체크아웃 · Buildx 설정
@@ -199,7 +205,7 @@ env:
   5. **publish 에 인계** (PR 제외) — 스모크를 통과한 `image.tar`를 아티팩트 `image`로 업로드 (보관 1일).
 
 ### 4.4 `publish` — 검증된 이미지를 그대로 push
-- **실행 조건**: `needs: docker` + PR 이 아닐 때.
+- **실행 조건**: `if: ${{ !cancelled() && needs.docker.result == 'success' && github.event_name != 'pull_request' }}` — docker 성공 + PR 이 아닐 때. 같은 이유로 docker 결과를 명시적으로 확인합니다.
 - **권한**: `packages: write` — 워크플로에서 이 job 만 레지스트리에 쓸 수 있습니다.
 - **단계**: 아티팩트 `image` 다운로드 → `docker load` → ghcr.io 로그인(`GITHUB_TOKEN`) → `docker push :<SHA>` · `docker push :main` → Job Summary 에 게시된 이미지 이름 기록.
 - **다시 빌드하지 않습니다.** docker job 에서 스모크 테스트를 통과한 tar 를 그대로 올리므로 **검증한 이미지 = 배포되는 이미지** 가 보장됩니다.
@@ -234,8 +240,8 @@ env:
 
 ```bash
 # 1) 코드 PR 머지 → main push → 자동으로 dev 승격 PR 이 Config 저장소에 생김
-gh pr list -R cstpeace0191/todo-app-config        # promote(dev): todo-app 3f2a9c1
-gh pr merge <번호> -R cstpeace0191/todo-app-config --squash
+gh pr list -R cstpeace0191/todo-app-fastapi-config        # promote(dev): todo-app 3f2a9c1
+gh pr merge <번호> -R cstpeace0191/todo-app-fastapi-config --squash
 #    → Argo CD 가 todo-dev 동기화. dev 에서 동작 확인
 
 # 2) dev 에서 확인한 SHA 를 stg 로 승격 (빌드 없음)
@@ -257,7 +263,7 @@ dev · stg · prod 에 올라간 이미지가 모두 **같은 SHA** 인지 Confi
 
 - [ ] **`ci.yml` · `build-and-promote.yml` 삭제** — 같이 두면 같은 push 에 워크플로가 중복 실행됩니다.
 - [ ] 브랜치 보호 필수 검사 `backend (3.13)` · `backend (3.14)` · `client` · `docker` — job 이름이 `ci.yml`과 같으므로 그대로 유지됩니다.
-- [ ] Secret `CONFIG_REPO_TOKEN` 등록 (대상 `todo-app-config`, Contents · Pull requests = Read and write).
+- [ ] Secret `CONFIG_REPO_TOKEN` 등록 (대상 `todo-app-fastapi-config`, Contents · Pull requests = Read and write).
 - [ ] Config 저장소의 이미지 이름이 `env.IMAGE`와 같음 — `base/deployment.yaml` · `overlays/{dev,stg,prod}/kustomization.yaml`.
 - [ ] 첫 publish 후 ghcr 패키지 `todo-app-fastapi`를 **Public** 으로 전환 (Package settings → Danger Zone → Change visibility). 웹 UI 에서만 가능합니다. 공개해야 클러스터가 imagePullSecret 없이 pull 할 수 있습니다.
 
@@ -276,6 +282,7 @@ dev · stg · prod 에 올라간 이미지가 모두 **같은 SHA** 인지 Confi
 | `denied: permission_denied` (publish) | 패키지가 다른 저장소에 연결됨 · 권한 없음 | 패키지 설정 *Manage Actions access* 에 이 저장소를 Write 로 추가 |
 | `Repository not found` / `Bad credentials` (promote) | `CONFIG_REPO_TOKEN` 미등록 · 만료 · 대상 저장소 미포함 | PAT 재발급 후 Secret 갱신 |
 | `images[].name 이 '…' 인 항목이 정확히 1개여야` (promote) | `env.IMAGE`와 Config 저장소 이미지 이름 불일치 · 중복 | 두 이름을 똑같이 맞춤 |
+| backend · client 는 성공인데 docker · publish · promote 가 `skipped`, 패키지 미게시 | job `if`가 생략되어 위쪽 `check-inputs`의 `skipped`가 전파됨 | docker · publish 에 `!cancelled() && needs.<job>.result == 'success'` 조건 명시 (현재 파일에 반영됨) |
 | `git push` 거부 (promote) | 같은 SHA · 환경으로 재실행해 `promote/<env>-<SHA>` 브랜치가 이미 존재 | 기존 PR 머지 · 닫고 브랜치 삭제 후 재실행 |
 | PR 없이 "이미 `<SHA>` 입니다" | 이미 그 SHA 로 승격되어 있음 | 정상 동작 |
 

@@ -17,7 +17,7 @@
 #
 # 필요한 설정 (Settings → Secrets and variables → Actions)
 #   - GITHUB_TOKEN (자동)        : ghcr.io push — publish job 의 packages: write
-#   - secrets.CONFIG_REPO_TOKEN  : todo-app-config 전용 Fine-grained PAT
+#   - secrets.CONFIG_REPO_TOKEN  : todo-app-fastapi-config 전용 Fine-grained PAT
 #                                  (Contents · Pull requests = Read and write, 만료 90일 등)
 name: CI · Publish · Promote
 
@@ -46,9 +46,9 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  # 태그(:xxx) 없이 이름만. todo-app-config 의 overlays/*/kustomization.yaml images[].name 과 정확히 같아야 한다
+  # 태그(:xxx) 없이 이름만. todo-app-fastapi-config 의 overlays/*/kustomization.yaml images[].name 과 정확히 같아야 한다
   IMAGE: ghcr.io/cstpeace0191/todo-app-fastapi
-  CONFIG_REPO: cstpeace0191/todo-app-config
+  CONFIG_REPO: cstpeace0191/todo-app-fastapi-config
 
 jobs:
   # ── 0. 수동 실행 입력 검사 (PR · push 에서는 건너뜀) ─────────────────────────
@@ -149,7 +149,10 @@ jobs:
   # ── 2. 이미지 빌드 (워크플로 전체에서 단 1회) + 스모크 테스트 ───────────────
   docker:
     name: docker
-    needs: [backend, client]            # 둘 다 성공해야 실행 (skipped 면 같이 skipped)
+    needs: [backend, client]
+    # 기본 조건 success() 는 needs 체인 위쪽(check-inputs)이 skipped 여도 같이 skipped 가 된다
+    # → 직접 의존하는 job 의 결과를 명시적으로 확인한다 (둘 다 성공해야 실행)
+    if: ${{ !cancelled() && needs.backend.result == 'success' && needs.client.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -194,7 +197,7 @@ jobs:
   # ── 3. 검증된 이미지를 그대로 ghcr.io 에 push (재빌드 없음) ────────────────
   publish:
     needs: docker
-    if: github.event_name != 'pull_request'
+    if: ${{ !cancelled() && needs.docker.result == 'success' && github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
