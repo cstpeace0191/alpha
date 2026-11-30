@@ -14,7 +14,7 @@
 ```
           빌드는 딱 1번
               │
-   ghcr.io/…/todo-app-fastapi:3f2a9c1…   ← 커밋 SHA 태그 (불변)
+   ghcr.io/…/todo-lab:3f2a9c1…   ← 커밋 SHA 태그 (불변)
               │
      ┌────────┼────────────────┐
      ▼        ▼                ▼
@@ -36,13 +36,13 @@
 | 저장소 | 담는 것 | 누가 바꾸나 |
 |---|---|---|
 | App 저장소 (`todo-lab9`) | 소스 코드 · Dockerfile · 이 워크플로 | 개발자 PR |
-| Config 저장소 (`todo-app-fastapi-config`) | 쿠버네티스 매니페스트 — "각 환경에 **어떤 이미지 태그**를 띄울지" | **승격 PR** |
+| Config 저장소 (`todo-lab-config`) | 쿠버네티스 매니페스트 — "각 환경에 **어떤 이미지 태그**를 띄울지" | **승격 PR** |
 
 승격은 Config 저장소의 `overlays/<env>/kustomization.yaml` 에서 **`newTag` 한 줄을 바꾸는 PR** 입니다.
 
 ```diff
  images:
-   - name: ghcr.io/cstpeace0191/todo-app-fastapi
+   - name: ghcr.io/cstpeace0191/todo-lab
 -    newTag: 1b7e0d4c…          # 이전 이미지
 +    newTag: 3f2a9c1e…          # 승격할 이미지 (커밋 SHA)
 ```
@@ -144,8 +144,8 @@ concurrency:
 ### `env` (공통 값)
 ```yaml
 env:
-  IMAGE: ghcr.io/cstpeace0191/todo-app-fastapi
-  CONFIG_REPO: cstpeace0191/todo-app-fastapi-config
+  IMAGE: ghcr.io/cstpeace0191/todo-lab
+  CONFIG_REPO: cstpeace0191/todo-lab-config
 ```
 - `IMAGE`: **태그 없이 이름만** 씁니다 (`:main`, `:prod` 를 붙이면 `…:main:<SHA>` 같은 잘못된 이름이 됨). Config 저장소의 `base/deployment.yaml` 이미지와 `overlays/*/kustomization.yaml`의 `images[].name`과 **정확히 같아야** 합니다.
 - `CONFIG_REPO`: 승격 PR 을 올릴 Config 저장소.
@@ -240,8 +240,8 @@ env:
 
 ```bash
 # 1) 코드 PR 머지 → main push → 자동으로 dev 승격 PR 이 Config 저장소에 생김
-gh pr list -R cstpeace0191/todo-app-fastapi-config        # promote(dev): todo-app 3f2a9c1
-gh pr merge <번호> -R cstpeace0191/todo-app-fastapi-config --squash
+gh pr list -R cstpeace0191/todo-lab-config        # promote(dev): todo-app 3f2a9c1
+gh pr merge <번호> -R cstpeace0191/todo-lab-config --squash
 #    → Argo CD 가 todo-dev 동기화. dev 에서 동작 확인
 
 # 2) dev 에서 확인한 SHA 를 stg 로 승격 (빌드 없음)
@@ -263,9 +263,9 @@ dev · stg · prod 에 올라간 이미지가 모두 **같은 SHA** 인지 Confi
 
 - [ ] **`ci.yml` · `build-and-promote.yml` 삭제** — 같이 두면 같은 push 에 워크플로가 중복 실행됩니다.
 - [ ] 브랜치 보호 필수 검사 `backend (3.13)` · `backend (3.14)` · `client` · `docker` — job 이름이 `ci.yml`과 같으므로 그대로 유지됩니다.
-- [ ] Secret `CONFIG_REPO_TOKEN` 등록 (대상 `todo-app-fastapi-config`, Contents · Pull requests = Read and write).
+- [ ] Secret `CONFIG_REPO_TOKEN` 등록 (대상 `todo-lab-config`, Contents · Pull requests = Read and write).
 - [ ] Config 저장소의 이미지 이름이 `env.IMAGE`와 같음 — `base/deployment.yaml` · `overlays/{dev,stg,prod}/kustomization.yaml`.
-- [ ] 첫 publish 후 ghcr 패키지 `todo-app-fastapi`를 **Public** 으로 전환 (Package settings → Danger Zone → Change visibility). 웹 UI 에서만 가능합니다. 공개해야 클러스터가 imagePullSecret 없이 pull 할 수 있습니다.
+- [ ] 첫 publish 후 ghcr 패키지 `todo-lab`를 **Public** 으로 전환 (Package settings → Danger Zone → Change visibility). 웹 UI 에서만 가능합니다. 공개해야 클러스터가 imagePullSecret 없이 pull 할 수 있습니다.
 
 ---
 
@@ -291,4 +291,113 @@ dev · stg · prod 에 올라간 이미지가 모두 **같은 SHA** 인지 Confi
 ```bash
 gh run list --workflow ci-build-promote-publish.yml --limit 5
 gh run view <run-id> --log-failed
+```
+
+---
+
+## 8. 실제 적용 과정 (todo-lab9 → todo-lab-config)
+
+이 워크플로를 `cstpeace0191/todo-lab9` 에 처음 적용하면서 진행한 순서와 결과입니다. 본인 계정으로 할 때는 `cstpeace0191`을 본인 ID 로 바꿉니다.
+
+### 8.1 Config 저장소 만들기
+
+`Lab4_GitOps/config-repo` 내용으로 Config 저장소 `todo-lab-config` 를 만듭니다.
+
+```bash
+cd 9thLecture
+mkdir todo-lab-config && cp -r 09주차_실습자료/Lab4_GitOps/config-repo/. todo-lab-config/
+cd todo-lab-config && find . -name "*.pdf" -delete
+
+# 저장소 이름이 바뀌었으므로 Argo CD 매니페스트의 repoURL 등도 함께 바꾼다
+grep -rl "todo-app-config" . | xargs sed -i 's/todo-app-config/todo-lab-config/g'
+
+git init -b main && git add -A && git commit -m "init: Config 저장소"
+gh repo create cstpeace0191/todo-lab-config --private --source . --remote origin --push
+```
+
+- 이름을 바꾸는 곳: `argocd/applicationset.yaml` · `argocd/root-app.yaml` 의 `repoURL`, `argocd/project.yaml` 의 `sourceRepos`, `argocd/notifications-cm.yaml` 의 경로, `README.md`. 빠뜨리면 Argo CD 가 옛 저장소를 찾습니다.
+- **private** 로 만들었습니다. Argo CD 에는 자격 증명과 함께 등록합니다 (`argocd repo add … --username`). 공개로 바꾸려면:
+  `gh repo edit cstpeace0191/todo-lab-config --visibility public --accept-visibility-change-consequences`
+- 이미지 이름은 `base/deployment.yaml` · `overlays/{dev,stg,prod}/kustomization.yaml` 모두 `ghcr.io/cstpeace0191/todo-lab` 로, 워크플로의 `env.IMAGE` 와 같아야 합니다.
+
+### 8.2 워크플로가 새 Config 저장소를 가리키게 하기
+
+```yaml
+env:
+  IMAGE: ghcr.io/cstpeace0191/todo-lab
+  CONFIG_REPO: cstpeace0191/todo-lab-config
+```
+
+### 8.3 Secret `CONFIG_REPO_TOKEN` 만들기
+
+`GITHUB_TOKEN` 은 자기 저장소(todo-lab9)에만 권한이 있어 Config 저장소에 push · PR 을 할 수 없습니다. 그래서 **Config 저장소 하나에만** 쓰기 권한이 있는 Fine-grained PAT 를 만들어 Secret 으로 등록합니다.
+
+**① PAT 발급** — https://github.com/settings/personal-access-tokens/new (웹 UI 에서만 발급 가능)
+
+| 항목 | 값 |
+|---|---|
+| Token name | `todo-lab9-promote` |
+| Expiration | 90 days |
+| Repository access | **Only select repositories** → `todo-lab-config` 하나만 |
+| Permissions → Repository | **Contents: Read and write**, **Pull requests: Read and write** (Metadata: Read 는 자동) |
+
+**Generate token** 후 `github_pat_…` 값을 복사합니다 (다시 볼 수 없음).
+
+**② todo-lab9 에 Secret 등록**
+
+```bash
+gh secret set CONFIG_REPO_TOKEN -R cstpeace0191/todo-lab9   # 프롬프트에 토큰 붙여넣기
+gh secret list -R cstpeace0191/todo-lab9                    # CONFIG_REPO_TOKEN 확인
+```
+
+또는 웹: todo-lab9 → **Settings → Secrets and variables → Actions → New repository secret**.
+
+- `gh secret set … -b github_pat_…` 처럼 명령에 토큰을 직접 쓰면 셸 히스토리에 남으므로 프롬프트로 붙여넣습니다.
+- `gh auth token` 의 개인 토큰(모든 저장소 쓰기 권한)을 Secret 으로 넣지 않습니다 — 최소 권한 원칙 (Lab 3).
+- 만료(90일)되면 promote 가 `Bad credentials` 로 실패합니다. 재발급 후 같은 명령으로 덮어씁니다.
+
+### 8.4 첫 push 에서 만난 문제 — docker · publish · promote 가 모두 skipped
+
+첫 push(`58d77a0`)에서는 backend · client 는 성공했는데 **이미지가 게시되지 않았습니다.**
+
+```
+✓ backend (3.13)  ✓ backend (3.14)  ✓ client
+- check-inputs  - docker  - publish  - promote     ← 모두 skipped
+```
+
+- **원인**: docker job 에 `if:`가 없어 기본 조건 `success()`가 적용됐습니다. `success()`는 `needs` 체인 **위쪽 전체**를 보므로, push 에서 원래 건너뛰는 `check-inputs`의 `skipped`가 docker → publish → promote 로 전파됐습니다.
+- **더 큰 문제**: 필수 검사 `docker`가 `skipped`(=통과 취급)가 되어, 빌드 · 스모크 테스트 없이도 PR 을 머지할 수 있는 상태였습니다.
+- **수정** (4.3 · 4.4 절에 반영): 직접 의존하는 job 의 결과를 명시적으로 확인합니다.
+  ```yaml
+  docker:
+    if: ${{ !cancelled() && needs.backend.result == 'success' && needs.client.result == 'success' }}
+  publish:
+    if: ${{ !cancelled() && needs.docker.result == 'success' && github.event_name != 'pull_request' }}
+  ```
+
+### 8.5 결과 (push `605d8b8`, run 46375308188)
+
+| job | 결과 |
+|---|---|
+| check-inputs | skipped (push 이므로 정상) |
+| backend (3.13) · backend (3.14) · client | ✅ success |
+| docker | ✅ success — 빌드 1회 + 스모크 테스트 |
+| publish | ✅ success — `ghcr.io/cstpeace0191/todo-lab:605d8b8…` · `:main` |
+| promote | ✅ success — Config 저장소에 승격 PR 생성 |
+
+- **패키지**: https://github.com/users/cstpeace0191/packages/container/package/todo-lab (visibility: **public**)
+- **승격 PR**: `todo-lab-config` #1 `promote(dev): todo-app 605d8b8` (브랜치 `promote/dev-605d8b8`)
+  ```diff
+   images:
+     - name: ghcr.io/cstpeace0191/todo-lab
+  -    newTag: main   # 첫 승격 PR 이 커밋 SHA 로 교체
+  +    newTag: 605d8b8fbab0186fb7540cdd2cdc6f6e7ddba317 # 첫 승격 PR 이 커밋 SHA 로 교체
+  ```
+- 이 PR 을 머지하면 Argo CD 가 `todo-dev` 를 이 이미지로 동기화합니다. 이후 stg · prod 는 5장 순서대로 **같은 SHA** 로 수동 승격합니다.
+
+```bash
+# 확인 명령
+gh run list -R cstpeace0191/todo-lab9 --workflow ci-build-promote-publish.yml -L 3
+gh api user/packages/container/todo-lab --jq .visibility
+gh pr list -R cstpeace0191/todo-lab-config
 ```

@@ -17,7 +17,7 @@
 #
 # 필요한 설정 (Settings → Secrets and variables → Actions)
 #   - GITHUB_TOKEN (자동)        : ghcr.io push — publish job 의 packages: write
-#   - secrets.CONFIG_REPO_TOKEN  : todo-app-fastapi-config 전용 Fine-grained PAT
+#   - secrets.CONFIG_REPO_TOKEN  : todo-lab-config 전용 Fine-grained PAT
 #                                  (Contents · Pull requests = Read and write, 만료 90일 등)
 name: CI · Publish · Promote
 
@@ -46,9 +46,9 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  # 태그(:xxx) 없이 이름만. todo-app-fastapi-config 의 overlays/*/kustomization.yaml images[].name 과 정확히 같아야 한다
-  IMAGE: ghcr.io/cstpeace0191/todo-app-fastapi
-  CONFIG_REPO: cstpeace0191/todo-app-fastapi-config
+  # 태그(:xxx) 없이 이름만. todo-lab-config 의 overlays/*/kustomization.yaml images[].name 과 정확히 같아야 한다
+  IMAGE: ghcr.io/cstpeace0191/todo-lab
+  CONFIG_REPO: cstpeace0191/todo-lab-config
 
 jobs:
   # ── 0. 수동 실행 입력 검사 (PR · push 에서는 건너뜀) ─────────────────────────
