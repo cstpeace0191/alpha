@@ -1,0 +1,287 @@
+# CI · Publish · Promote 워크플로 설명 (`ci-build-promote-publish.yml`)
+
+이 문서는 `.github/workflows/ci-build-promote-publish.yml`의 구조와 각 설정·단계의 역할, 그리고 이 워크플로의 마지막 단계인 **승격(promotion)** 이 무엇인지 정리한 문서입니다.
+
+---
+
+## 1. 승격(Promotion)이란?
+
+### 1.1 한 줄 정의
+
+**승격 = 한 환경에서 검증된 "같은 이미지"를 다음 환경으로 올리는 것.**
+새로 빌드하지 않고, **어느 이미지를 쓸지 가리키는 설정값(태그)만 바꿉니다.**
+
+```
+          빌드는 딱 1번
+              │
+   ghcr.io/…/todo-app-fastapi:3f2a9c1…   ← 커밋 SHA 태그 (불변)
+              │
+     ┌────────┼────────────────┐
+     ▼        ▼                ▼
+    dev  ──승격──▶  stg  ──승격──▶  prod
+ (자동 PR)     (수동 실행 PR)    (수동 실행 PR)
+```
+
+### 1.2 왜 "다시 빌드" 하지 않고 "승격" 하나?
+
+| 방식 | 문제 / 장점 |
+|---|---|
+| 환경마다 새로 빌드 | 빌드 시점의 의존성 버전 · 베이스 이미지가 달라질 수 있다 → **dev 에서 확인한 것 ≠ prod 에서 도는 것** |
+| **한 번 빌드 → 승격** | dev · stg · prod 가 **바이트 단위로 같은 이미지** → dev/stg 의 검증 결과를 prod 에 그대로 믿을 수 있다 (*Build once, deploy many*) |
+
+### 1.3 GitOps 에서 승격이 일어나는 곳
+
+이 실습은 저장소가 두 개입니다.
+
+| 저장소 | 담는 것 | 누가 바꾸나 |
+|---|---|---|
+| App 저장소 (`todo-lab9`) | 소스 코드 · Dockerfile · 이 워크플로 | 개발자 PR |
+| Config 저장소 (`todo-app-config`) | 쿠버네티스 매니페스트 — "각 환경에 **어떤 이미지 태그**를 띄울지" | **승격 PR** |
+
+승격은 Config 저장소의 `overlays/<env>/kustomization.yaml` 에서 **`newTag` 한 줄을 바꾸는 PR** 입니다.
+
+```diff
+ images:
+   - name: ghcr.io/cstpeace0191/todo-app-fastapi
+-    newTag: 1b7e0d4c…          # 이전 이미지
++    newTag: 3f2a9c1e…          # 승격할 이미지 (커밋 SHA)
+```
+
+이 PR 이 **머지**되면 클러스터 안의 **Argo CD** 가 Config 저장소의 변경을 감지(Pull)해서 해당 환경을 새 이미지로 동기화합니다. 워크플로는 클러스터에 접속하지 않습니다 — 클러스터 자격 증명이 GitHub 에 없습니다.
+
+### 1.4 승격을 PR 로 하면 얻는 것
+
+- **승인**: Config 저장소에 브랜치 보호(리뷰 필수)를 걸면 prod 배포에 사람의 승인이 자동으로 들어갑니다.
+- **이력**: "언제 · 누가 · 어떤 이미지를 · 어느 환경에" 가 PR · 커밋 기록으로 남습니다.
+- **롤백**: 승격 PR 의 머지 커밋을 `git revert` → `newTag`가 이전 SHA 로 돌아감 → Argo CD 가 이전 이미지로 동기화. 이전 이미지가 ghcr.io 에 그대로 있으므로 다시 빌드할 필요가 없습니다.
+
+### 1.5 왜 태그는 커밋 SHA 여야 하나?
+
+워크플로는 태그 2개를 push 합니다.
+
+| 태그 | 성격 | 용도 |
+|---|---|---|
+| `:<커밋 SHA>` | **불변** — 한 번 붙으면 다른 이미지를 가리키지 않음 | 승격 · 롤백 |
+| `:main` | **움직임** — 항상 main 의 최신 이미지 | 사람이 확인용으로 pull, 첫 승격 전 초기값 |
+
+`newTag: main` 처럼 움직이는 태그로 승격하면 Config 저장소의 내용이 바뀌지 않으므로 Argo CD 가 변경을 감지하지 못하고, "prod 에 지금 무엇이 떠 있는지" 와 "되돌릴 이전 버전" 도 알 수 없게 됩니다.
+
+---
+
+## 2. 전체 실행 흐름
+
+이 워크플로는 이전의 `ci.yml`(검사)과 `build-and-promote.yml`(빌드 · 승격)을 하나로 합친 것입니다. **검사가 모두 통과한 뒤에만 빌드하고, 이미지는 단 한 번만 빌드하며, 스모크 테스트를 통과한 "바로 그 이미지" 를 push · 승격** 합니다.
+
+```mermaid
+flowchart LR
+    CI0["check-inputs<br/>(수동 실행만)"] --> B1["backend (3.13)"]
+    CI0 --> B2["backend (3.14)"]
+    CI0 --> C["client"]
+    B1 --> D["docker<br/>빌드 1회 + 스모크"]
+    B2 --> D
+    C --> D
+    D -- "image.tar (아티팩트)" --> P["publish<br/>ghcr.io push"]
+    P --> PR["promote<br/>Config 저장소 PR"]
+    CI0 -. "image_tag 지정 시<br/>바로" .-> PR
+    PR -- "사람이 머지" --> ARGO["Argo CD<br/>(클러스터 안)"]
+```
+
+### 이벤트별로 실행되는 job
+
+| 이벤트 | check-inputs | backend · client · docker | publish | promote |
+|---|---|---|---|---|
+| `pull_request` | – | ✅ (필수 검사) | – | – |
+| `push` (main) | – | ✅ | ✅ | ✅ → **dev** |
+| `workflow_dispatch`, `image_tag` 비움, `target_env=dev` | ✅ | ✅ | ✅ | ✅ → **dev** |
+| `workflow_dispatch`, `image_tag` 비움, `target_env=stg\|prod` | ❌ **실패** | – | – | – |
+| `workflow_dispatch`, `image_tag=<SHA>` | ✅ | – (검사 · 빌드 생략) | – | ✅ → **target_env** |
+
+- PR 에서는 이미지를 push 하지도, 승격하지도 않습니다. 검사(필수 검사 4개)만 합니다.
+- stg · prod 에는 **dev 에서 검증한 SHA 를 지정해야만** 승격할 수 있습니다.
+
+---
+
+## 3. 워크플로 전역 설정
+
+### `on` (트리거)
+```yaml
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      target_env: { type: choice, options: [dev, stg, prod], default: dev }
+      image_tag:  { type: string, required: false, default: "" }
+```
+- `pull_request`: 모든 PR 생성 · 갱신 시 — 필수 검사.
+- `push` (main): PR 머지 후 — 검사 → 빌드 → push → dev 승격.
+- `workflow_dispatch`: Actions 탭 **Run workflow** 버튼. `target_env`는 드롭다운이라 오타가 들어올 수 없습니다.
+- **`paths` 필터를 쓰지 않습니다.** 이 워크플로의 job 4개가 브랜치 보호의 필수 검사이므로, `paths`로 건너뛰면 PR 이 영원히 대기(`Expected — Waiting for status to be reported`)합니다. 그 대가로 README 만 바뀐 main push 에도 빌드 · 승격이 일어납니다. 내용이 같은 이미지라도 커밋 SHA 가 다르므로 새 승격 PR 이 생깁니다.
+
+### `permissions` (권한)
+```yaml
+permissions: {}
+```
+워크플로 기본 권한을 모두 비우고 job 마다 필요한 것만 줍니다.
+
+| job | 권한 | 이유 |
+|---|---|---|
+| check-inputs | `{}` | 입력값 검사만 |
+| backend · client · docker | `contents: read` | 체크아웃만. **PR 코드가 도는 job 에는 push 권한이 없다** |
+| publish | `packages: write` | ghcr.io push — 이 job 에만 |
+| promote | `{}` | `GITHUB_TOKEN`을 쓰지 않음. Config 저장소용 PAT(`CONFIG_REPO_TOKEN`)만 사용 |
+
+### `concurrency` (동시성 제어)
+```yaml
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+```
+- **PR**: 같은 PR 에 새 커밋이 오면 이전 실행을 취소 — 러너 절약.
+- **main · 수동 실행**: 취소하지 않고 **대기** — 승격 PR 이 커밋 순서대로 만들어집니다. 승격은 중간에 취소되면 안 되는 작업입니다.
+
+### `env` (공통 값)
+```yaml
+env:
+  IMAGE: ghcr.io/cstpeace0191/todo-app-fastapi
+  CONFIG_REPO: cstpeace0191/todo-app-config
+```
+- `IMAGE`: **태그 없이 이름만** 씁니다 (`:main`, `:prod` 를 붙이면 `…:main:<SHA>` 같은 잘못된 이름이 됨). Config 저장소의 `base/deployment.yaml` 이미지와 `overlays/*/kustomization.yaml`의 `images[].name`과 **정확히 같아야** 합니다.
+- `CONFIG_REPO`: 승격 PR 을 올릴 Config 저장소.
+- 실습 시 `cstpeace0191`을 **자신의 GitHub 계정**으로 바꾸고, Config 저장소 쪽 이름도 함께 바꿉니다.
+
+---
+
+## 4. Job 상세 설명
+
+### 4.0 `check-inputs` — 수동 실행 입력 검사
+- **실행 조건**: `workflow_dispatch` 일 때만. PR · push 에서는 `skipped`.
+- **검사 내용**
+  - `image_tag` 비움 → `target_env`가 **dev 가 아니면 실패**. 새 빌드를 stg · prod 로 곧장 올리지 못하게 막습니다.
+  - `image_tag` 지정 → **16진수 7~40자(커밋 SHA 형식)** 가 아니면 실패. `main`, `latest` 같은 움직이는 태그 · 오타 · 명령 주입을 막습니다.
+- 입력값은 `${{ }}`로 스크립트에 직접 넣지 않고 `env`를 거쳐 `$IMAGE_TAG`로 씁니다 (스크립트 주입 방지, Lab 3).
+- 여기서 실패하면 뒤의 모든 job 이 실행되지 않으므로 **러너 시간을 쓰기 전에** 잘못된 요청을 거릅니다.
+
+### 4.1 `backend (3.13)` · `backend (3.14)` — 백엔드 검사
+- **실행 조건**
+  ```yaml
+  needs: check-inputs
+  if: ${{ !cancelled() && needs.check-inputs.result != 'failure' && (github.event_name != 'workflow_dispatch' || inputs.image_tag == '') }}
+  ```
+  - `needs`로 묶인 job 은 앞 job 이 `skipped`면 기본적으로 같이 건너뜁니다. PR · push 에서는 check-inputs 가 `skipped`이므로 `!cancelled()`를 넣어 **그래도 실행**되게 합니다.
+  - 기존 이미지 승격(`image_tag` 지정)일 때는 검사할 코드가 없으므로 건너뜁니다.
+- **매트릭스**: `python: ["3.13", "3.14"]` → job 2개가 병렬 실행. `fail-fast: false`로 한 버전이 실패해도 다른 버전을 끝까지 확인합니다.
+- **단계**
+  1. 체크아웃 (`persist-credentials: false`) · Python 설정 (`pip` 캐시)
+  2. `pip install -r requirements.txt` — 테스트 · 린트 도구(pytest · pytest-cov · ruff)도 이 파일에 있어야 합니다.
+  3. **Lint** `ruff check . --output-format github` — 코드를 실행하지 않고 읽어서 문법 오류 · 미사용 import 등을 찾음. PR 화면 해당 줄에 주석 표시.
+  4. **Test** `pytest --cov … --cov-fail-under=80` — 테스트를 실제로 실행하고 커버리지가 80% 미만이면 실패. `set -o pipefail`로 `| tee` 뒤에서도 실패가 묻히지 않게 합니다.
+  5. **Job Summary** — `pytest.txt` 마지막 15줄. 앞 단계에서 실패해 파일이 없으면 안내 문구를 출력합니다.
+  6. **커버리지 아티팩트** `coverage-3.13` · `coverage-3.14` — 파일이 없으면 조용히 건너뜀(`if-no-files-found: ignore`). 실제 원인(앞 단계 실패)을 가리는 2차 경고를 막습니다.
+
+### 4.2 `client` — 프론트엔드 검사
+- **실행 조건**: backend 와 같습니다.
+- **단계**: Node 22 설정 (`npm` 캐시) → `npm ci --ignore-scripts`(lock 그대로 설치, 설치 스크립트 차단) → `lint` → `typecheck` → `build`.
+
+### 4.3 `docker` — 이미지 빌드 (단 1회) + 스모크 테스트
+- **실행 조건**: `needs: [backend, client]` — 세 검사 job 이 **모두 성공**해야 실행. 하나라도 실패하거나 건너뛰면 같이 건너뜁니다. → **테스트 성공 후에만 빌드**.
+- **권한**: `contents: read` — push 권한이 없습니다.
+- **단계**
+  1. 체크아웃 · Buildx 설정
+  2. **빌드** (`docker/build-push-action`)
+     - `target: final` — Dockerfile 의 `final` 스테이지는 `test` 스테이지(pytest)를 거치므로 컨테이너 안에서 한 번 더 테스트됩니다.
+     - `push: false`, `outputs: type=docker,dest=${{ runner.temp }}/image.tar` — 레지스트리로 보내지 않고 **tar 파일로 저장**합니다.
+     - 태그 `:<SHA>` · `:main`을 미리 붙여 둡니다.
+     - `cache-from/to: type=gha` — 빌드 레이어를 GitHub Actions 캐시에 저장해 다음 실행(PR 반복 등)을 빠르게 합니다.
+  3. **Load** — tar 를 로컬 Docker 에 적재.
+  4. **스모크 테스트** — 이미지를 3000번 포트로 띄우고 최대 20초간 `GET /api/greeting`. 응답이 오면 성공, 안 오면 `docker logs` 출력 후 실패.
+  5. **publish 에 인계** (PR 제외) — 스모크를 통과한 `image.tar`를 아티팩트 `image`로 업로드 (보관 1일).
+
+### 4.4 `publish` — 검증된 이미지를 그대로 push
+- **실행 조건**: `needs: docker` + PR 이 아닐 때.
+- **권한**: `packages: write` — 워크플로에서 이 job 만 레지스트리에 쓸 수 있습니다.
+- **단계**: 아티팩트 `image` 다운로드 → `docker load` → ghcr.io 로그인(`GITHUB_TOKEN`) → `docker push :<SHA>` · `docker push :main` → Job Summary 에 게시된 이미지 이름 기록.
+- **다시 빌드하지 않습니다.** docker job 에서 스모크 테스트를 통과한 tar 를 그대로 올리므로 **검증한 이미지 = 배포되는 이미지** 가 보장됩니다.
+
+### 4.5 `promote` — Config 저장소에 승격 PR
+- **실행 조건**
+  ```yaml
+  needs: [check-inputs, publish]
+  if: ${{ !cancelled() && needs.check-inputs.result != 'failure' && (needs.publish.result == 'success' || (github.event_name == 'workflow_dispatch' && inputs.image_tag != '')) }}
+  ```
+  - 방금 publish 가 성공했거나 (push · 수동 새 빌드),
+  - 수동 실행으로 기존 이미지 SHA 를 지정한 경우 (publish 는 `skipped`).
+- **대상 · 태그**
+  ```yaml
+  TARGET_ENV: ${{ inputs.target_env || 'dev' }}       # push 면 dev
+  IMAGE_TAG:  ${{ inputs.image_tag || github.sha }}   # 지정한 SHA, 아니면 방금 push 한 SHA
+  ```
+- **단계**
+  1. **Check image tag** — SHA 형식 재확인 (방어).
+  2. **Config 저장소 체크아웃** — `CONFIG_REPO_TOKEN`으로 `config/` 폴더에. `persist-credentials: false`로 PAT 를 `.git/config`에 남기지 않습니다.
+  3. **newTag 수정**
+     - `overlays/<env>/kustomization.yaml` 에서 `images[].name == IMAGE` 인 항목이 **정확히 1개**인지 먼저 셉니다. 0개(이름 불일치) · 2개(중복)면 해당 파일에 오류를 표시하고 실패합니다.
+     - `yq`로 그 항목의 `newTag`**만** SHA 로 바꿉니다. 다른 줄 · 주석은 그대로라 PR diff 가 한 줄로 깔끔합니다.
+  4. **승격 PR 생성**
+     - 바뀐 것이 없으면(이미 그 SHA) "이미 `<SHA>` 입니다" 출력 후 성공 종료 — 빈 PR 을 만들지 않습니다.
+     - 브랜치 `promote/<env>-<SHA 7자리>` → 커밋(작성자 `github-actions[bot]`) → `gh auth setup-git`(이 step 의 토큰으로만 인증) → push → PR.
+     - 제목 `promote(dev): todo-app 3f2a9c1`, 본문에 원본 커밋 링크와 롤백 방법.
+
+---
+
+## 5. 승격 실습 순서 (dev → stg → prod)
+
+```bash
+# 1) 코드 PR 머지 → main push → 자동으로 dev 승격 PR 이 Config 저장소에 생김
+gh pr list -R cstpeace0191/todo-app-config        # promote(dev): todo-app 3f2a9c1
+gh pr merge <번호> -R cstpeace0191/todo-app-config --squash
+#    → Argo CD 가 todo-dev 동기화. dev 에서 동작 확인
+
+# 2) dev 에서 확인한 SHA 를 stg 로 승격 (빌드 없음)
+gh workflow run ci-build-promote-publish.yml -f target_env=stg -f image_tag=3f2a9c1e...
+#    → promote(stg) PR 리뷰 · 머지 → todo-stg 동기화
+
+# 3) 같은 SHA 를 prod 로
+gh workflow run ci-build-promote-publish.yml -f target_env=prod -f image_tag=3f2a9c1e...
+
+# 롤백: 해당 승격 PR 의 머지 커밋을 revert (Config 저장소)
+git revert <merge-commit> && git push
+```
+
+dev · stg · prod 에 올라간 이미지가 모두 **같은 SHA** 인지 Config 저장소의 `overlays/*/kustomization.yaml` 에서 확인할 수 있습니다.
+
+---
+
+## 6. 처음 적용할 때 체크리스트
+
+- [ ] **`ci.yml` · `build-and-promote.yml` 삭제** — 같이 두면 같은 push 에 워크플로가 중복 실행됩니다.
+- [ ] 브랜치 보호 필수 검사 `backend (3.13)` · `backend (3.14)` · `client` · `docker` — job 이름이 `ci.yml`과 같으므로 그대로 유지됩니다.
+- [ ] Secret `CONFIG_REPO_TOKEN` 등록 (대상 `todo-app-config`, Contents · Pull requests = Read and write).
+- [ ] Config 저장소의 이미지 이름이 `env.IMAGE`와 같음 — `base/deployment.yaml` · `overlays/{dev,stg,prod}/kustomization.yaml`.
+- [ ] 첫 publish 후 ghcr 패키지 `todo-app-fastapi`를 **Public** 으로 전환 (Package settings → Danger Zone → Change visibility). 웹 UI 에서만 가능합니다. 공개해야 클러스터가 imagePullSecret 없이 pull 할 수 있습니다.
+
+---
+
+## 7. 자주 만나는 실패와 원인
+
+| 로그 메시지 (실패 job) | 원인 | 해결 |
+|---|---|---|
+| `stg 승격에는 dev 에서 검증한 image_tag…` (check-inputs) | stg · prod 수동 실행에서 `image_tag`를 비움 | dev 승격 PR 의 SHA 를 입력 |
+| `image_tag 는 커밋 SHA 여야 합니다` (check-inputs) | `main` 등 SHA 가 아닌 값 | ghcr.io 또는 승격 PR 에서 SHA 복사 |
+| `ruff: command not found` (backend) | `requirements.txt`에 ruff 없음 | 테스트 · 린트 도구를 `requirements.txt`에 포함 |
+| `PermissionError: '/etc/todos'` (backend) | SQLite 기본 경로에 러너가 쓸 수 없음 | `backend/spec/conftest.py`로 테스트 DB 를 임시 폴더로 |
+| `Required test coverage of 80% not reached` (backend) | 커버리지 80% 미만 | 테스트 추가 |
+| 스모크 테스트 20초 초과 (docker) | 컨테이너 기동 실패 | 로그의 `docker logs todo` 출력 확인 |
+| `denied: permission_denied` (publish) | 패키지가 다른 저장소에 연결됨 · 권한 없음 | 패키지 설정 *Manage Actions access* 에 이 저장소를 Write 로 추가 |
+| `Repository not found` / `Bad credentials` (promote) | `CONFIG_REPO_TOKEN` 미등록 · 만료 · 대상 저장소 미포함 | PAT 재발급 후 Secret 갱신 |
+| `images[].name 이 '…' 인 항목이 정확히 1개여야` (promote) | `env.IMAGE`와 Config 저장소 이미지 이름 불일치 · 중복 | 두 이름을 똑같이 맞춤 |
+| `git push` 거부 (promote) | 같은 SHA · 환경으로 재실행해 `promote/<env>-<SHA>` 브랜치가 이미 존재 | 기존 PR 머지 · 닫고 브랜치 삭제 후 재실행 |
+| PR 없이 "이미 `<SHA>` 입니다" | 이미 그 SHA 로 승격되어 있음 | 정상 동작 |
+
+실패 원인은 맨 처음 실패한 job · step 에서 찾습니다.
+
+```bash
+gh run list --workflow ci-build-promote-publish.yml --limit 5
+gh run view <run-id> --log-failed
+```
