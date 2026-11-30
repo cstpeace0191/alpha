@@ -1,0 +1,33 @@
+# 재사용 워크플로 (workflow_call) — backend 테스트를 다른 워크플로 · 저장소에서 호출 (보충자료 Lab 2)
+# 호출 예: ci-reusable-caller.yml
+name: python-test
+on:
+  workflow_call:
+    inputs:
+      python-version:
+        type: string
+        default: "3.14"
+      coverage-min:
+        type: number
+        default: 80
+
+permissions:
+  contents: read                    # Lab 3: permissions: {} + job 별로 바꾼다
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ inputs.python-version }}
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: pip install -r requirements.txt
+      - run: >-
+          python -m pytest --cov
+          --cov-fail-under=${{ inputs.coverage-min }}

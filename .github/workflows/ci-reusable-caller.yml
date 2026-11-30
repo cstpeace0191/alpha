@@ -1,0 +1,26 @@
+# 재사용 워크플로 호출 측 예제 (보충자료 Lab 2). ci.yml 과 중복 실행되지 않도록 수동 실행만 둔다.
+#   gh workflow run ci-reusable-caller.yml
+name: CI (reusable demo)
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  py313:
+    uses: ./.github/workflows/python-test.yml
+    permissions:
+      contents: read
+    with:
+      python-version: "3.13"
+
+  py314:
+    uses: ./.github/workflows/python-test.yml
+    permissions:
+      contents: read
+    with:
+      python-version: "3.14"
+      coverage-min: 85
+
+# 다른 저장소의 재사용 워크플로는 커밋 SHA 로 고정
+#   uses: <org>/ci-templates/.github/workflows/python-test.yml@<commit-sha>
