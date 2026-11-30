@@ -70,7 +70,7 @@ services:
   backend:
     # <Your GCP Project ID>, <Your name-repo> 를 본인의 GCP 프로젝트 정보로 바꾸세요.
     #image: asia-northeast3-docker.pkg.dev/<Your GCP Project ID>/<Your name-repo>/todo-lab-ai:prod
-    image: asia-northeast3-docker.pkg.dev/ssu-agent-vertex-509708/suntaechung-repo/todo-lab-ai:prod
+    image: asia-northeast3-docker.pkg.dev/ssu-agent-vertex-12345/suntaechung-repo/todo-lab:main
     ports:
       - 3000:3000
     expose:

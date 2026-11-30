@@ -7,7 +7,7 @@
 
 # Name of the chart (required), basically the name of the project.
 name: getting-started-todo-app-fastapi-claude
-icon: https://raw.githubusercontent.com/cstpeace0191/getting-started-todo-app-fastapi-claude/main/client/public/favicon.ico
+icon: https://raw.githubusercontent.com/csthope0191/getting-started-todo-app-fastapi-claude/main/client/public/favicon.ico
 apiVersion: v2
 
 # Version of the chart (required)

@@ -67,7 +67,7 @@ services:
   #   image: todo-backend:prod
   ###################################################
   backend:
-    image: ghcr.io/cstpeace0191/todo-lab:latest
+    image: ghcr.io/csthope0191/todo-lab:latest
     environment:
       MYSQL_HOST: mysql
       MYSQL_USER: root

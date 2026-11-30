@@ -19,6 +19,9 @@
 #   - GITHUB_TOKEN (자동)        : ghcr.io push — publish job 의 packages: write
 #   - secrets.CONFIG_REPO_TOKEN  : todo-lab-config 전용 Fine-grained PAT
 #                                  (Contents · Pull requests = Read and write, 만료 90일 등)
+#   - vars.GCP_WIF_PROVIDER      : (선택) projects/<번호>/locations/global/workloadIdentityPools/<pool>/providers/<provider>
+#   - vars.GCP_SERVICE_ACCOUNT   : (선택) <sa>@<project>.iam.gserviceaccount.com — 저장소에 roles/artifactregistry.writer
+#                                  둘 다 있으면 publish 가 GCP Artifact Registry 에도 push (키 파일 · Secret 불필요)
 name: CI · Publish · Promote
 
 on:
@@ -47,8 +50,11 @@ concurrency:
 
 env:
   # 태그(:xxx) 없이 이름만. todo-lab-config 의 overlays/*/kustomization.yaml images[].name 과 정확히 같아야 한다
-  IMAGE: ghcr.io/cstpeace0191/todo-lab
-  CONFIG_REPO: cstpeace0191/todo-lab-config
+  IMAGE: ghcr.io/csthope0191/todo-lab
+  CONFIG_REPO: csthope0191/todo-lab-config
+  # GCP Artifact Registry (publish 에서 ghcr 와 같은 이미지를 추가로 push). 승격 대상은 위 IMAGE(ghcr) 그대로
+  GAR_REGISTRY: asia-northeast3-docker.pkg.dev
+  GAR_IMAGE: asia-northeast3-docker.pkg.dev/ssu-agent-vertex-12345/suntaechung-repo/todo-lab
 
 jobs:
   # ── 0. 수동 실행 입력 검사 (PR · push 에서는 건너뜀) ─────────────────────────
@@ -202,6 +208,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       packages: write                   # ghcr.io push — 이 job 에만
+      id-token: write                   # GCP Workload Identity Federation (OIDC) — 키 파일 없이 GCP 인증
     steps:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131  # v7.0.0
         with:
@@ -221,6 +228,36 @@ jobs:
           docker push "$IMAGE:main"
           echo "### 게시된 이미지" >> "$GITHUB_STEP_SUMMARY"
           echo "\`$IMAGE:$SHA\`" >> "$GITHUB_STEP_SUMMARY"
+
+      # ── 같은 이미지를 GCP Artifact Registry 에도 push (재빌드 없이 태그만 추가) ──
+      # vars.GCP_WIF_PROVIDER · vars.GCP_SERVICE_ACCOUNT 가 없으면 건너뛴다 (ghcr 만 사용하는 실습 환경)
+      - name: Authenticate to Google Cloud (Workload Identity Federation)
+        id: gcp
+        if: vars.GCP_WIF_PROVIDER != '' && vars.GCP_SERVICE_ACCOUNT != ''
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093  # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+          token_format: access_token    # docker login 용 단기 토큰 (기본 1시간)
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
+        if: steps.gcp.outcome == 'success'
+        with:
+          registry: ${{ env.GAR_REGISTRY }}
+          username: oauth2accesstoken
+          password: ${{ steps.gcp.outputs.access_token }}
+      - name: Push to Artifact Registry (:<SHA> · :main)
+        if: steps.gcp.outcome == 'success'
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          for t in "$SHA" main; do
+            docker tag "$IMAGE:$t" "$GAR_IMAGE:$t"
+            docker push "$GAR_IMAGE:$t"
+          done
+          echo "\`$GAR_IMAGE:$SHA\`" >> "$GITHUB_STEP_SUMMARY"
+      - name: Artifact Registry 미설정 안내
+        if: steps.gcp.outcome == 'skipped'
+        run: echo "::notice::vars.GCP_WIF_PROVIDER · GCP_SERVICE_ACCOUNT 가 없어 Artifact Registry push 를 건너뜁니다"
 
   # ── 4. Config 저장소에 승격 PR (클러스터 접근 없음 — Argo CD 가 Pull) ────────
   promote:

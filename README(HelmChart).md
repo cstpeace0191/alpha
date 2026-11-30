@@ -581,7 +581,7 @@ kubectl port-forward svc/todo-app-getting-started-todo-app-backend 8080:80
 
 ### 7. 원격 GitHub Registry(GHCR) 이미지 사용 시 Chart 생성 및 배포
 
-로컬에서 백엔드 도커 이미지를 직접 빌드(`docker build`)하지 않고, GitHub Container Registry(GHCR) 등에 미리 빌드 및 푸시되어 있는 원격 이미지(`ghcr.io/cstpeace0191/todo-lab-ai:prod`)를 다운로드하여 배포하는 절차 및 실전 트러블슈팅 가이드입니다.
+로컬에서 백엔드 도커 이미지를 직접 빌드(`docker build`)하지 않고, GitHub Container Registry(GHCR) 등에 미리 빌드 및 푸시되어 있는 원격 이미지(`ghcr.io/csthope0191/todo-lab-ai:prod`)를 다운로드하여 배포하는 절차 및 실전 트러블슈팅 가이드입니다.
 
 #### 1) Compose 파일 설정 (`compose-prod-GitHub.yml`)
 `backend` 서비스에서 `build:` 섹션을 완전히 제거하고, `image:` 속성에 원격 레지스트리 경로와 태그를 직접 지정합니다:
@@ -600,7 +600,7 @@ services:
 
   backend:
     # 원격 GitHub Container Registry(GHCR) 이미지 지정 (build 블록 제거)
-    image: ghcr.io/cstpeace0191/todo-lab-ai:prod
+    image: ghcr.io/csthope0191/todo-lab-ai:prod
     ports:
       - 3000:3000
     expose:
@@ -648,7 +648,7 @@ python scripts/generate-chart.py github_kind
     serviceType: LoadBalancer   # 기본값 LoadBalancer (클라우드/KIND 로드밸런서 지원)
     servicePort: 80             # 표준 HTTP 포트 (포트 번호 없이 접속 가능)
     repository:
-      image: ghcr.io/cstpeace0191/todo-lab-ai
+      image: ghcr.io/csthope0191/todo-lab-ai
       tag: prod
     replicas: 1
     imagePullPolicy: IfNotPresent
@@ -713,7 +713,7 @@ GitHub Packages(GHCR)는 최초 생성 시 기본값이 **Private(비공개)** �
 
 * **해결 방법 A: GitHub 웹에서 패키지를 "Public(공개)"으로 전환 (가장 간단하고 권장)**
   1. GitHub 웹 브라우저에서 본인의 Packages 탭으로 이동:  
-     `https://github.com/cstpeace0191?tab=packages` (또는 해당 저장소 우측의 Packages 메뉴)
+     `https://github.com/csthope0191?tab=packages` (또는 해당 저장소 우측의 Packages 메뉴)
   2. `todo-lab-ai` 패키지 클릭
   3. 오른쪽 하단의 **Package settings** 클릭
   4. 맨 아래 **Danger Zone**의 **Change package visibility** 클릭 → **`Public`** 선택 후 저장
@@ -728,7 +728,7 @@ GitHub Packages(GHCR)는 최초 생성 시 기본값이 **Private(비공개)** �
      ```powershell
      kubectl create secret docker-registry ghcr-secret `
        --docker-server=ghcr.io `
-       --docker-username=cstpeace0191 `
+       --docker-username=csthope0191 `
        --docker-password=<발급받은_GITHUB_PAT_토큰>
      ```
   3. Helm 차트에 Secret을 주입하여 업그레이드:
@@ -739,8 +739,8 @@ GitHub Packages(GHCR)는 최초 생성 시 기본값이 **Private(비공개)** �
 * **해결 방법 C: 로컬 빌드 이미지를 태깅하여 KIND 노드로 직접 로드 (오프라인/로컬 테스트)**
   로컬에 이미 빌드된 `todo-lab-ai:prod` 이미지가 있는 경우, GHCR 태그로 지정한 뒤 KIND 클러스터로 직접 로드하면 `imagePullPolicy: IfNotPresent`에 의해 원격 다운로드 인증 없이 즉시 기동됩니다:
   ```powershell
-  docker tag todo-lab-ai:prod ghcr.io/cstpeace0191/todo-lab-ai:prod
-  kind load docker-image ghcr.io/cstpeace0191/todo-lab-ai:prod --name my-k8s
+  docker tag todo-lab-ai:prod ghcr.io/csthope0191/todo-lab-ai:prod
+  kind load docker-image ghcr.io/csthope0191/todo-lab-ai:prod --name my-k8s
   kubectl delete pod -l katenary.v3/component=backend
   ```
 
@@ -779,7 +779,7 @@ kubectl port-forward svc/todo-app-getting-started-todo-app-backend 8080:80
 
 ### 8. 원격 GCP Artifact Registry 이미지 사용 시 Chart 생성 및 배포
 
-Google Cloud Platform(GCP)의 Artifact Registry에 저장된 원격 이미지(`asia-northeast3-docker.pkg.dev/ssu-agent-vertex-509708/suntaechung-repo/todo-lab-ai:prod`)를 다운로드하여 Helm Chart로 배포하는 절차입니다. (GCP 인증은 아래 3)항 참조)
+Google Cloud Platform(GCP)의 Artifact Registry에 저장된 원격 이미지(`asia-northeast3-docker.pkg.dev/ssu-agent-vertex-12345/suntaechung-repo/todo-lab-ai:prod`)를 다운로드하여 Helm Chart로 배포하는 절차입니다. (GCP 인증은 아래 3)항 참조)
 
 #### 1) Compose 파일 설정 (`compose-prod-GCPRegistry.yml`)
 `backend` 서비스에서 `build:` 섹션을 생략하고, GCP Artifact Registry의 전체 이미지 경로를 지정합니다:
@@ -802,7 +802,7 @@ services:
 
   backend:
     # GCP Artifact Registry 원격 이미지 지정
-    image: asia-northeast3-docker.pkg.dev/ssu-agent-vertex-509708/suntaechung-repo/todo-lab-ai:prod
+    image: asia-northeast3-docker.pkg.dev/ssu-agent-vertex-12345/suntaechung-repo/todo-lab-ai:prod
     ports:
       - 3000:3000
     expose:
@@ -823,7 +823,7 @@ services:
 
 * **이미지 URI 구조 분석**:
   * `asia-northeast3-docker.pkg.dev`: 서울 리전 Docker 호스트 엔드포인트
-  * `ssu-agent-vertex-509708`: GCP 프로젝트 ID
+  * `ssu-agent-vertex-12345`: GCP 프로젝트 ID
   * `suntaechung-repo`: Artifact Registry 표준 Docker 저장소명
   * `todo-lab-ai`: 이미지 패키지명
   * `prod`: 이미지 태그
@@ -845,7 +845,7 @@ python scripts/generate-chart.py gcp_gke
     servicePort: 80             # 표준 HTTP 포트 (포트 번호 없이 접속 가능)
     repository:
       # GCP 저장소 경로가 자동으로 매핑됨
-      image: asia-northeast3-docker.pkg.dev/ssu-agent-vertex-509708/suntaechung-repo/todo-lab-ai
+      image: asia-northeast3-docker.pkg.dev/ssu-agent-vertex-12345/suntaechung-repo/todo-lab-ai
       # 태그 분리
       tag: prod
     replicas: 1
@@ -906,7 +906,7 @@ GCP Artifact Registry의 IAM 권한에서 **`allUsers`** 에게 **`Artifact Regi
   ```powershell
   gcloud artifacts repositories add-iam-policy-binding suntaechung-repo `
       --location=asia-northeast3 `
-      --project=ssu-agent-vertex-509708 `
+      --project=ssu-agent-vertex-12345 `
       --member="allUsers" `
       --role="roles/artifactregistry.reader"
   ```

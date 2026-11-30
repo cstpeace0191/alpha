@@ -42,7 +42,7 @@
 
 ```diff
  images:
-   - name: ghcr.io/cstpeace0191/todo-lab
+   - name: ghcr.io/csthope0191/todo-lab
 -    newTag: 1b7e0d4c…          # 이전 이미지
 +    newTag: 3f2a9c1e…          # 승격할 이미지 (커밋 SHA)
 ```
@@ -144,12 +144,12 @@ concurrency:
 ### `env` (공통 값)
 ```yaml
 env:
-  IMAGE: ghcr.io/cstpeace0191/todo-lab
-  CONFIG_REPO: cstpeace0191/todo-lab-config
+  IMAGE: ghcr.io/csthope0191/todo-lab
+  CONFIG_REPO: csthope0191/todo-lab-config
 ```
 - `IMAGE`: **태그 없이 이름만** 씁니다 (`:main`, `:prod` 를 붙이면 `…:main:<SHA>` 같은 잘못된 이름이 됨). Config 저장소의 `base/deployment.yaml` 이미지와 `overlays/*/kustomization.yaml`의 `images[].name`과 **정확히 같아야** 합니다.
 - `CONFIG_REPO`: 승격 PR 을 올릴 Config 저장소.
-- 실습 시 `cstpeace0191`을 **자신의 GitHub 계정**으로 바꾸고, Config 저장소 쪽 이름도 함께 바꿉니다.
+- 실습 시 `csthope0191`을 **자신의 GitHub 계정**으로 바꾸고, Config 저장소 쪽 이름도 함께 바꿉니다.
 
 ---
 
@@ -240,8 +240,8 @@ env:
 
 ```bash
 # 1) 코드 PR 머지 → main push → 자동으로 dev 승격 PR 이 Config 저장소에 생김
-gh pr list -R cstpeace0191/todo-lab-config        # promote(dev): todo-app 3f2a9c1
-gh pr merge <번호> -R cstpeace0191/todo-lab-config --squash
+gh pr list -R csthope0191/todo-lab-config        # promote(dev): todo-app 3f2a9c1
+gh pr merge <번호> -R csthope0191/todo-lab-config --squash
 #    → Argo CD 가 todo-dev 동기화. dev 에서 동작 확인
 
 # 2) dev 에서 확인한 SHA 를 stg 로 승격 (빌드 없음)
@@ -298,7 +298,7 @@ gh run view <run-id> --log-failed
 
 ## 8. 실제 적용 과정 (todo-lab9 → todo-lab-config)
 
-이 워크플로를 `cstpeace0191/todo-lab9` 에 처음 적용하면서 진행한 순서와 결과입니다. 본인 계정으로 할 때는 `cstpeace0191`을 본인 ID 로 바꿉니다.
+이 워크플로를 `csthope0191/todo-lab9` 에 처음 적용하면서 진행한 순서와 결과입니다. 본인 계정으로 할 때는 `csthope0191`을 본인 ID 로 바꿉니다.
 
 ### 8.1 Config 저장소 만들기
 
@@ -313,20 +313,20 @@ cd todo-lab-config && find . -name "*.pdf" -delete
 grep -rl "todo-app-config" . | xargs sed -i 's/todo-app-config/todo-lab-config/g'
 
 git init -b main && git add -A && git commit -m "init: Config 저장소"
-gh repo create cstpeace0191/todo-lab-config --private --source . --remote origin --push
+gh repo create csthope0191/todo-lab-config --private --source . --remote origin --push
 ```
 
 - 이름을 바꾸는 곳: `argocd/applicationset.yaml` · `argocd/root-app.yaml` 의 `repoURL`, `argocd/project.yaml` 의 `sourceRepos`, `argocd/notifications-cm.yaml` 의 경로, `README.md`. 빠뜨리면 Argo CD 가 옛 저장소를 찾습니다.
 - **private** 로 만들었습니다. Argo CD 에는 자격 증명과 함께 등록합니다 (`argocd repo add … --username`). 공개로 바꾸려면:
-  `gh repo edit cstpeace0191/todo-lab-config --visibility public --accept-visibility-change-consequences`
-- 이미지 이름은 `base/deployment.yaml` · `overlays/{dev,stg,prod}/kustomization.yaml` 모두 `ghcr.io/cstpeace0191/todo-lab` 로, 워크플로의 `env.IMAGE` 와 같아야 합니다.
+  `gh repo edit csthope0191/todo-lab-config --visibility public --accept-visibility-change-consequences`
+- 이미지 이름은 `base/deployment.yaml` · `overlays/{dev,stg,prod}/kustomization.yaml` 모두 `ghcr.io/csthope0191/todo-lab` 로, 워크플로의 `env.IMAGE` 와 같아야 합니다.
 
 ### 8.2 워크플로가 새 Config 저장소를 가리키게 하기
 
 ```yaml
 env:
-  IMAGE: ghcr.io/cstpeace0191/todo-lab
-  CONFIG_REPO: cstpeace0191/todo-lab-config
+  IMAGE: ghcr.io/csthope0191/todo-lab
+  CONFIG_REPO: csthope0191/todo-lab-config
 ```
 
 ### 8.3 Secret `CONFIG_REPO_TOKEN` 만들기
@@ -347,8 +347,8 @@ env:
 **② todo-lab9 에 Secret 등록**
 
 ```bash
-gh secret set CONFIG_REPO_TOKEN -R cstpeace0191/todo-lab9   # 프롬프트에 토큰 붙여넣기
-gh secret list -R cstpeace0191/todo-lab9                    # CONFIG_REPO_TOKEN 확인
+gh secret set CONFIG_REPO_TOKEN -R csthope0191/todo-lab9   # 프롬프트에 토큰 붙여넣기
+gh secret list -R csthope0191/todo-lab9                    # CONFIG_REPO_TOKEN 확인
 ```
 
 또는 웹: todo-lab9 → **Settings → Secrets and variables → Actions → New repository secret**.
@@ -378,21 +378,21 @@ gh secret list -R cstpeace0191/todo-lab9                    # CONFIG_REPO_TOKEN 
 
 ### 8.5 첫 성공 (push `605d8b8`, run 46375308188) — 이름 변경 전
 
-이때는 이미지가 `ghcr.io/cstpeace0191/todo-app-fastapi`, Config 저장소가 `todo-app-fastapi-config` 였습니다.
+이때는 이미지가 `ghcr.io/csthope0191/todo-app-fastapi`, Config 저장소가 `todo-app-fastapi-config` 였습니다.
 
 | job | 결과 |
 |---|---|
 | check-inputs | skipped (push 이므로 정상) |
 | backend (3.13) · backend (3.14) · client | ✅ success |
 | docker | ✅ success — 빌드 1회 + 스모크 테스트 |
-| publish | ✅ success — `ghcr.io/cstpeace0191/todo-app-fastapi:605d8b8…` · `:main` |
+| publish | ✅ success — `ghcr.io/csthope0191/todo-app-fastapi:605d8b8…` · `:main` |
 | promote | ✅ success — 승격 PR #1 `promote(dev): todo-app 605d8b8` 생성 |
 
 PR #1 은 이름 변경 후 옛 이미지 이름을 가리키게 되어 **머지하지 않고 닫았습니다.**
 
 ### 8.6 이름 변경 — `todo-app-fastapi` → `todo-lab`
 
-이미지를 `ghcr.io/cstpeace0191/todo-lab`, Config 저장소를 `todo-lab-config` 로 바꿨습니다 (커밋 `4d6a641`).
+이미지를 `ghcr.io/csthope0191/todo-lab`, Config 저장소를 `todo-lab-config` 로 바꿨습니다 (커밋 `4d6a641`).
 
 - **App 저장소**: 워크플로 `env.IMAGE` · `env.CONFIG_REPO`, `compose-prod-GitHub.yml`, 이 문서.
 - **Config 저장소**: `gh repo rename todo-lab-config` 후, `base/deployment.yaml` · `overlays/*/kustomization.yaml` 의 이미지 이름. 저장소 이름을 바꾸면 GitHub 가 옛 주소를 리다이렉트하지만, 워크플로 · Argo CD 설정은 새 이름으로 고칩니다.
@@ -412,8 +412,8 @@ denied: permission_denied: write_package
 | 2 | 패키지 설정 → **Manage Actions access** → `todo-lab9` 추가 (Role: **Read**) | ❌ 같은 오류 — Read 로는 push 불가 |
 | 3 | Role 을 **Write** 로 변경 | ✅ 성공 |
 
-- 경로: https://github.com/users/cstpeace0191/packages/container/package/todo-lab → **Package settings → Manage Actions access → Add Repository**. 웹 UI 에서만 바꿀 수 있습니다.
-- 재실행은 실패한 job 만: `gh run rerun <run-id> -R cstpeace0191/todo-lab9 --failed`. docker job 이 넘긴 이미지 파일(artifact)을 그대로 쓰므로 다시 빌드하지 않습니다.
+- 경로: https://github.com/users/csthope0191/packages/container/package/todo-lab → **Package settings → Manage Actions access → Add Repository**. 웹 UI 에서만 바꿀 수 있습니다.
+- 재실행은 실패한 job 만: `gh run rerun <run-id> -R csthope0191/todo-lab9 --failed`. docker job 이 넘긴 이미지 파일(artifact)을 그대로 쓰므로 다시 빌드하지 않습니다.
 - 패키지를 새로 만드는 경우(처음 push)에는 push 한 저장소에 자동으로 연결되어 이 설정이 필요 없습니다.
 
 ### 8.8 최종 결과 (push `4d6a641`, run 46377294091 attempt 3)
@@ -422,14 +422,14 @@ denied: permission_denied: write_package
 |---|---|
 | check-inputs | skipped (push 이므로 정상) |
 | backend (3.13) · backend (3.14) · client · docker | ✅ success (attempt 1) |
-| publish | ✅ success — `ghcr.io/cstpeace0191/todo-lab:4d6a641…` · `:main` |
+| publish | ✅ success — `ghcr.io/csthope0191/todo-lab:4d6a641…` · `:main` |
 | promote | ✅ success — Config 저장소에 승격 PR 생성 |
 
-- **패키지**: https://github.com/users/cstpeace0191/packages/container/package/todo-lab (visibility: **public**)
+- **패키지**: https://github.com/users/csthope0191/packages/container/package/todo-lab (visibility: **public**)
 - **승격 PR**: `todo-lab-config` #2 `promote(dev): todo-app 4d6a641` (브랜치 `promote/dev-4d6a641`)
   ```diff
    images:
-     - name: ghcr.io/cstpeace0191/todo-lab
+     - name: ghcr.io/csthope0191/todo-lab
   -    newTag: main
   +    newTag: 4d6a64171854c0eb053b898d91b2bd388e606cb1
   ```
@@ -437,7 +437,7 @@ denied: permission_denied: write_package
 
 ```bash
 # 확인 명령
-gh run list -R cstpeace0191/todo-lab9 --workflow ci-build-promote-publish.yml -L 3
+gh run list -R csthope0191/todo-lab9 --workflow ci-build-promote-publish.yml -L 3
 gh api user/packages/container/todo-lab --jq .visibility
-gh pr list -R cstpeace0191/todo-lab-config --state all
+gh pr list -R csthope0191/todo-lab-config --state all
 ```
