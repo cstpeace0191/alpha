@@ -295,22 +295,22 @@ spec:
 
 CONFIGS = {
     "getting-started-todo-app-fastapi.local_kind": {
-        "backend_image": "todo-lab-ai",
-        "backend_tag": "prod",
+        "backend_image": "todo-lab",
+        "backend_tag": "main",
         "backend_pull_policy": "IfNotPresent",
         "storage_class": "standard",
         "storage_size": "1Gi",
     },
     "getting-started-todo-app-fastapi.github_kind": {
-        "backend_image": "ghcr.io/cstpeace0191/todo-lab-ai",
-        "backend_tag": "prod",
+        "backend_image": "ghcr.io/cstpeace0191/todo-lab",
+        "backend_tag": "main",
         "backend_pull_policy": "Always",
         "storage_class": "standard",
         "storage_size": "1Gi",
     },
     "getting-started-todo-app-fastapi.gcp_gke": {
-        "backend_image": "asia-northeast3-docker.pkg.dev/ssu-agent-vertex-12345/suntaechung-repo/todo-lab-ai",
-        "backend_tag": "prod",
+        "backend_image": "asia-northeast3-docker.pkg.dev/ssu-agent-vertex-12345/suntaechung-repo/todo-lab",
+        "backend_tag": "main",
         "backend_pull_policy": "Always",
         "storage_class": "standard-rwo",
         "storage_size": "10Gi",

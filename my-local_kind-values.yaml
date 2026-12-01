@@ -1,10 +1,10 @@
-# Values for todo-lab-ai
+# Values for todo-lab
 backend:
   serviceType: LoadBalancer
   servicePort: 80
   repository:
-    image: todo-lab-ai
-    tag: prod
+    image: todo-lab
+    tag: main
   replicas: 2
   nodeSelector: {}
   resources:

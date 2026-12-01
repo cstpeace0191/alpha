@@ -23,21 +23,21 @@ See the [Helm documentation](https://helm.sh/docs/intro/using_helm/) for more in
 
 The following table lists the configurable parameters of the getting-started-todo-app-fastapi chart and their default values.
 
-| Parameter                                                     | Default                            |
-| ------------------------------------------------------------- | ---------------------------------- |
-| `backend.imagePullPolicy`                                     | `IfNotPresent`                     |
-| `backend.replicas`                                            | `1`                                |
-| `backend.repository.image`                                    | `ghcr.io/cstpeace0191/todo-lab-ai` |
-| `backend.repository.tag`                                      | `prod`                             |
-| `backend.serviceAccount`                                      | ``                                 |
-| `postgres.imagePullPolicy`                                    | `IfNotPresent`                     |
-| `postgres.persistence.todo_postgres_data.accessMode[0].value` | `ReadWriteOnce`                    |
-| `postgres.persistence.todo_postgres_data.enabled`             | `true`                             |
-| `postgres.persistence.todo_postgres_data.size`                | `1Gi`                              |
-| `postgres.persistence.todo_postgres_data.storageClass`        | `-`                                |
-| `postgres.replicas`                                           | `1`                                |
-| `postgres.repository.image`                                   | `postgres`                         |
-| `postgres.repository.tag`                                     | `17`                               |
-| `postgres.serviceAccount`                                     | ``                                 |
+| Parameter                                                     | Default                         |
+| ------------------------------------------------------------- | ------------------------------- |
+| `backend.imagePullPolicy`                                     | `IfNotPresent`                  |
+| `backend.replicas`                                            | `1`                             |
+| `backend.repository.image`                                    | `ghcr.io/cstpeace0191/todo-lab` |
+| `backend.repository.tag`                                      | `main`                          |
+| `backend.serviceAccount`                                      | ``                              |
+| `postgres.imagePullPolicy`                                    | `IfNotPresent`                  |
+| `postgres.persistence.todo_postgres_data.accessMode[0].value` | `ReadWriteOnce`                 |
+| `postgres.persistence.todo_postgres_data.enabled`             | `true`                          |
+| `postgres.persistence.todo_postgres_data.size`                | `1Gi`                           |
+| `postgres.persistence.todo_postgres_data.storageClass`        | `-`                             |
+| `postgres.replicas`                                           | `1`                             |
+| `postgres.repository.image`                                   | `postgres`                      |
+| `postgres.repository.tag`                                     | `17`                            |
+| `postgres.serviceAccount`                                     | ``                              |
 
 

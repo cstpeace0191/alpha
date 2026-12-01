@@ -1,0 +1,74 @@
+###################################################
+# local_kind Helm 차트 생성용 Compose 파일 (scripts/generate-chart.py local_kind)
+#
+# compose-prod-GitHub.yml 과 같은 구성(backend + PostgreSQL)이고, backend 이미지만
+# 로컬에서 빌드해 kind 노드에 적재하는 todo-lab:main 을 쓴다.
+#   docker build --target final -t todo-lab:main .
+#   kind load docker-image todo-lab:main --name my-k8s
+#
+# compose-prod-build.yml 과 DB 구성(PostgreSQL)은 같지만, 차트 생성에 필요한 katenary 라벨
+# (proxy 제외 katenary.v3/ignore, POSTGRES_HOST 를 릴리스 이름으로 바꾸는 katenary.v3/map-env)을 따로 둔다.
+###################################################
+services:
+
+  # 로컬 실행용 리버스 프록시 — 차트에는 넣지 않음
+  proxy:
+    image: traefik:v3.6
+    command:
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=true
+      - --entrypoints.web.address=:80
+    ports:
+      - 80:80
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    labels:
+      katenary.v3/ignore: "true"
+
+  # 프론트엔드 정적 파일 + FastAPI 백엔드 (Dockerfile target: final)
+  backend:
+    image: todo-lab:main
+    build:
+      context: ./
+      target: final
+    ports:
+      - 3000:3000
+    expose:
+      - 3000
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: secret
+      POSTGRES_DB: todos
+      # Claude API 키 (호스트의 환경변수에서 전달, 없으면 AI 분류만 꺼짐)
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.backend-http.entrypoints: "web"
+      traefik.http.routers.backend-http.rule: "PathPrefix(`/`)"
+      traefik.http.services.backend-service.loadbalancer.server.port: "3000"
+      katenary.v3/map-env: |-
+        POSTGRES_HOST: '{{ include "__APP__.fullname" . }}-postgres'
+
+  postgres:
+    image: postgres:17
+    ports:
+      - 5432:5432
+    expose:
+      - 5432
+    volumes:
+      - todo-postgres-data:/var/lib/postgresql/data
+    environment:
+      POSTGRES_PASSWORD: secret
+      POSTGRES_DB: todos
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d todos"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  todo-postgres-data:

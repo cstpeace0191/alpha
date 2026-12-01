@@ -2,7 +2,7 @@
 """Universal Helm chart generator for getting-started-todo-app-fastapi.
 
 Supports generating charts for:
-  - local_kind   (compose-prod-build.yml -> charts/getting-started-todo-app-fastapi.local_kind)
+  - local_kind   (compose-local_kind.yaml -> charts/getting-started-todo-app-fastapi.local_kind)
   - github_kind  (compose-prod-GitHub.yml -> charts/getting-started-todo-app-fastapi.github_kind)
   - gcp_gke      (compose-prod-GCPRegistry.yml -> charts/getting-started-todo-app-fastapi.gcp_gke)
   - all          (generates all 3 charts above)
@@ -11,6 +11,7 @@ Usage:
   python scripts/generate-chart.py [local_kind | github_kind | gcp_gke | all]
 """
 import argparse
+import re
 import shutil
 import subprocess
 import sys
@@ -24,7 +25,8 @@ DEFAULT_ICON = "https://raw.githubusercontent.com/cstpeace0191/getting-started-t
 
 ENV_CONFIGS = {
     "local_kind": {
-        "compose": REPO / "compose-prod-build.yml" if (REPO / "compose-prod-build.yml").is_file() else REPO / "compose-local_kind.yaml",
+        # 차트 생성 전용 (katenary 라벨 포함). compose-prod-build.yml 은 docker compose 로컬 실행용
+        "compose": REPO / "compose-local_kind.yaml",
         "chart": REPO / "charts" / "getting-started-todo-app-fastapi.local_kind",
     },
     "github_kind": {
@@ -36,6 +38,28 @@ ENV_CONFIGS = {
         "chart": REPO / "charts" / "getting-started-todo-app-fastapi.gcp_gke",
     },
 }
+
+
+# katenary 는 NOTES.txt 의 서비스별 ingress 블록을 실행할 때마다 다른 순서로 쓴다 (Go map 순회).
+# 같은 입력이면 같은 차트가 나오도록 서비스 이름 순으로 정렬한다.
+_INGRESS_BLOCK = re.compile(
+    r"\{\{- if and \.Values\.(\w+)\.ingress .*?\n.*?\n\{\{- end \}\}\n"
+)
+
+
+def normalize_notes(chart_out: Path) -> None:
+    notes = chart_out / "templates" / "NOTES.txt"
+    if not notes.is_file():
+        return
+    text = notes.read_text(encoding="utf-8")
+    blocks = list(_INGRESS_BLOCK.finditer(text))
+    if len(blocks) < 2:
+        return
+    start, end = blocks[0].start(), blocks[-1].end()
+    if text[start:end] != "".join(m.group(0) for m in blocks):
+        return  # 블록이 연속되지 않으면 건드리지 않음
+    ordered = "".join(m.group(0) for m in sorted(blocks, key=lambda m: m.group(1)))
+    notes.write_text(text[:start] + ordered + text[end:], encoding="utf-8", newline="\n")
 
 
 def generate_single_chart(target: str, app_version: str = "1.0.0", chart_version: str = "0.1.0") -> int:
@@ -69,6 +93,8 @@ def generate_single_chart(target: str, app_version: str = "1.0.0", chart_version
         result = subprocess.run(cmd, cwd=project)
         if result.returncode != 0:
             return result.returncode
+
+    normalize_notes(chart_out)
 
     # Apply backend service type patch
     patch = REPO / "scripts" / "patch-service-type.py"

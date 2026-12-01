@@ -27,8 +27,8 @@ The following table lists the configurable parameters of the getting-started-tod
 | ------------------------------------------------------------- | --------------- |
 | `backend.imagePullPolicy`                                     | `IfNotPresent`  |
 | `backend.replicas`                                            | `1`             |
-| `backend.repository.image`                                    | `todo-lab-ai`   |
-| `backend.repository.tag`                                      | `prod`          |
+| `backend.repository.image`                                    | `todo-lab`      |
+| `backend.repository.tag`                                      | `main`          |
 | `backend.serviceAccount`                                      | ``              |
 | `postgres.imagePullPolicy`                                    | `IfNotPresent`  |
 | `postgres.persistence.todo_postgres_data.accessMode[0].value` | `ReadWriteOnce` |

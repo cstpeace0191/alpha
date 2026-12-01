@@ -24,11 +24,11 @@ You can see this notes again by running:
 
 {{- $count := 0 -}}
 {{- $listOfURL := "" -}}
-{{- if and .Values.postgres.ingress .Values.postgres.ingress.enabled }}
-{{- $count = add1 $count -}}{{- $listOfURL = printf "%s\n- http://%s" $listOfURL (tpl .Values.postgres.ingress.host .) -}}
-{{- end }}
 {{- if and .Values.backend.ingress .Values.backend.ingress.enabled }}
 {{- $count = add1 $count -}}{{- $listOfURL = printf "%s\n- http://%s" $listOfURL (tpl .Values.backend.ingress.host .) -}}
+{{- end }}
+{{- if and .Values.postgres.ingress .Values.postgres.ingress.enabled }}
+{{- $count = add1 $count -}}{{- $listOfURL = printf "%s\n- http://%s" $listOfURL (tpl .Values.postgres.ingress.host .) -}}
 {{- end }}
 {{- if gt $count 0 }}
 

@@ -1,9 +1,9 @@
 # This is the main values.yaml file for the getting-started-todo-app-fastapi chart.
 # More information can be found in the chart's README.md file.
 #
-# generated at: 2026-11-25T18:50:19+09:00
+# generated at: 2026-12-01T13:54:49+09:00
 # compose files: compose.yaml
-# compose hash (sha1): 01cc69efa8dd40ba09f92a91b1478c98dff1108b
+# compose hash (sha1): ea7e7321521f4150f8ac8d74bf15fd6e8b54ece2
 
 # Name of the chart (required), basically the name of the project.
 name: getting-started-todo-app-fastapi

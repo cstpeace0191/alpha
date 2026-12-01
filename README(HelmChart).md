@@ -8,7 +8,7 @@ Compose 파일부터 멀티스테이지 Dockerfile, Kubernetes 배포, [Katenary
 
 ### 1) 운영 및 쿠버네티스/Helm 배포 아키텍처
 
-Helm Chart 및 운영 환경에서는 Dockerfile의 멀티스테이지 빌드(`target: final`)를 통해 React 프론트엔드가 정적 HTML/CSS/JS로 컴파일되어 FastAPI 백엔드(`backend/src/static`)에 단일 이미지(`todo-lab-ai:prod`)로 번들링됩니다.
+Helm Chart 및 운영 환경에서는 Dockerfile의 멀티스테이지 빌드(`target: final`)를 통해 React 프론트엔드가 정적 HTML/CSS/JS로 컴파일되어 FastAPI 백엔드(`backend/src/static`)에 단일 이미지(`todo-lab:main`)로 번들링됩니다.
 
 ```mermaid
 flowchart LR
@@ -17,7 +17,7 @@ flowchart LR
     subgraph K8S["Kubernetes 클러스터 (KIND / GKE)"]
         SVC["LoadBalancer Service<br/>(포트 80 ➔ 3000)"]
 
-        subgraph BackendPod["backend 파드 (todo-lab-ai:prod)"]
+        subgraph BackendPod["backend 파드 (todo-lab:main)"]
             Init["InitContainer<br/>(wait-for-postgres)"]
             subgraph Container["메인 컨테이너 (:3000)"]
                 Static["정적 React 웹 UI<br/>(HTML / CSS / JS)"]
@@ -76,7 +76,7 @@ flowchart LR
 - **프론트엔드**: React 18, TypeScript, Vite, Bootstrap 5 UI
 - **백엔드**: Python FastAPI, Uvicorn, Pydantic, Anthropic Claude API (작업 자동 분류)
 - **데이터베이스**: PostgreSQL 17 (개발: SQLite/PostgreSQL 지원, 프로덕션: PostgreSQL 17 볼륨 마운트)
-- **프로덕션 번들링**: Dockerfile의 멀티스테이지 빌드(`target: final`)를 통해 React 프론트엔드가 정적 파일로 컴파일되어 FastAPI 백엔드(`backend/src/static`)에 번들링되므로 프로덕션에서는 단일 컨테이너(`todo-lab-ai:prod`)로 서비스됩니다.
+- **프로덕션 번들링**: Dockerfile의 멀티스테이지 빌드(`target: final`)를 통해 React 프론트엔드가 정적 파일로 컴파일되어 FastAPI 백엔드(`backend/src/static`)에 번들링되므로 프로덕션에서는 단일 컨테이너(`todo-lab:main`)로 서비스됩니다.
 
 개발 중에는 백엔드와 프론트엔드에 서로 다른 개발 도구가 필요하므로 두 개의 별도 서비스로 분리되어 있습니다. 이를 통해 [Vite](https://vitejs.dev/)가 React 앱을 핫 리로드하는 동안 [Uvicorn](https://www.uvicorn.org/)이 FastAPI 백엔드의 변경 사항을 실시간 반영(watch)합니다.
 
@@ -111,14 +111,14 @@ docker compose down
 
 | 환경 (Environment) | 소스 Compose 파일 | 생성된 Helm Chart 폴더 | 대상 클러스터 및 이미지 | 배포 가이드 |
 |---|---|---|---|---|
-| **로컬 KIND (Local)** | `compose-prod-build.yml` | `charts/getting-started-todo-app-fastapi.local_kind` | 로컬 KIND (`todo-lab-ai:prod`) | 본 문서 4절 · [차트 README](charts/getting-started-todo-app-fastapi.local_kind/README.md) |
+| **로컬 KIND (Local)** | `compose-local_kind.yaml` | `charts/getting-started-todo-app-fastapi.local_kind` | 로컬 KIND (`todo-lab:main`) | 본 문서 4절 · [차트 README](charts/getting-started-todo-app-fastapi.local_kind/README.md) |
 | **GitHub Packages (GHCR)** | `compose-prod-GitHub.yml` | `charts/getting-started-todo-app-fastapi.github_kind` | KIND / 원격 GHCR (`ghcr.io/...`) | 본 문서 7절 · [차트 README](charts/getting-started-todo-app-fastapi.github_kind/README.md) |
 | **GCP Artifact Registry / GKE** | `compose-prod-GCPRegistry.yml` | `charts/getting-started-todo-app-fastapi.gcp_gke` | GKE / GCP Artifact Registry (`asia-northeast3-docker.pkg.dev/...`) | 본 문서 8절 · [차트 README](charts/getting-started-todo-app-fastapi.gcp_gke/README.md) |
 
 ```text
 +------------------------------------+        katenary convert        +-----------------------------------------------+
 |  환경별 Docker Compose 파일        |  ===========================>  |  charts/                                      |
-|  - compose-prod-build.yml (로컬)   |                                |  ├── getting-started-todo-app-fastapi.local_kind      |
+|  - compose-local_kind.yaml (로컬)  |                                |  ├── getting-started-todo-app-fastapi.local_kind      |
 |  - compose-prod-GitHub.yml (GHCR)  |                                |  ├── getting-started-todo-app-fastapi.github_kind     |
 |  - compose-prod-GCPRegistry.yml    |                                |  └── getting-started-todo-app-fastapi.gcp_gke         |
 +------------------------------------+                                +-----------------------------------------------+
@@ -152,7 +152,9 @@ docker compose down
 
 2. **Compose 파일 내 백엔드 및 서비스 상세 설정 (핵심 분석)**:
 
-   `compose-prod-build.yml`에서 Katenary 변환 및 쿠버네티스 운영을 위해 적용된 핵심 설정 내역입니다:
+   `compose-local_kind.yaml`(local_kind 차트의 소스)에서 Katenary 변환 및 쿠버네티스 운영을 위해 적용된 핵심 설정 내역입니다.
+   GHCR · GAR 용 `compose-prod-GitHub.yml` · `compose-prod-GCPRegistry.yml` 도 이미지 경로와 `build:` 유무만 다르고 같은 라벨을 씁니다.
+   (`compose-prod-build.yml` 은 `docker compose` 로컬 실행 전용이라 katenary 라벨이 없습니다.)
 
    ```yaml
    services:
@@ -160,12 +162,11 @@ docker compose down
      proxy:
        image: traefik:v3.6
        command:
-         - "--providers.docker=true"
-         - "--entrypoints.web.address=:80"
-         - "--entrypoints.websecure.address=:443"
+         - --providers.docker=true
+         - --providers.docker.exposedbydefault=true
+         - --entrypoints.web.address=:80
        ports:
          - 80:80
-         - 443:443
        volumes:
          - /var/run/docker.sock:/var/run/docker.sock
        labels:
@@ -173,7 +174,7 @@ docker compose down
 
      # 2) 백엔드 프로덕션 서비스: 프론트엔드 번들 + FastAPI
      backend:
-       image: todo-lab-ai:prod        # 빌드 및 쿠버네티스 로드 시 사용할 이미지 태그
+       image: todo-lab:main        # 빌드 및 쿠버네티스 로드 시 사용할 이미지 태그
        build:
          context: ./
          target: final                # React 프론트엔드 정적 빌드와 FastAPI가 번들링된 최종 스테이지
@@ -198,15 +199,10 @@ docker compose down
            POSTGRES_HOST: '{{ include "__APP__.fullname" . }}-postgres'
 
          # [Docker Compose 로컬 전용 Traefik 라우팅 라벨]
-         # Katenary 변환 시에는 무시되며, 로컬 docker compose up 실행 시 HTTP(80)/HTTPS(443) 프록시 라우팅을 지원합니다.
+         # Katenary 변환 시에는 무시되며, 로컬 docker compose up 실행 시 HTTP(80) 프록시 라우팅을 지원합니다.
          traefik.enable: "true"
          traefik.http.routers.backend-http.entrypoints: "web"
          traefik.http.routers.backend-http.rule: "PathPrefix(`/`)"
-         traefik.http.routers.backend-http.service: "backend-service"
-         traefik.http.routers.backend-https.entrypoints: "websecure"
-         traefik.http.routers.backend-https.rule: "PathPrefix(`/`)"
-         traefik.http.routers.backend-https.tls: "true"
-         traefik.http.routers.backend-https.service: "backend-service"
          traefik.http.services.backend-service.loadbalancer.server.port: "3000"
 
      # 3) PostgreSQL 데이터베이스 서비스
@@ -229,14 +225,14 @@ docker compose down
    ```
 
    #### 🔍 설정 세부 해설:
-   - **`target: final` & `image: todo-lab-ai:prod`**:
+   - **`target: final` & `image: todo-lab:main`**:
      - `Dockerfile`의 멀티스테이지 빌드를 통해 React 빌드 산출물(`dist`)을 FastAPI 백엔드의 정적 경로(`backend/src/static`)로 복사한 단일 프로덕션 이미지입니다.
-     - `image:` 속성을 명시하여 `kind load docker-image todo-lab-ai:prod --name my-k8s` 시 일치하는 태그로 원활하게 클러스터에 주입할 수 있습니다.
+     - `image:` 속성을 명시하여 `kind load docker-image todo-lab:main --name my-k8s` 시 일치하는 태그로 원활하게 클러스터에 주입할 수 있습니다.
    - **`ports` / `expose: 3000` (쿠버네티스 Service 생성)**:
      - Katenary는 Compose 서비스에 명시적인 포트가 정의되어 있지 않으면 쿠버네티스 `Service` 매니페스트를 생성하지 않습니다.
      - `ports: - 3000:3000` 선언을 통해 Helm 변환 시 `templates/backend/service.yaml`(Katenary 기본: ClusterIP, port 3000 → `patch-service-type.py` 적용 후: LoadBalancer, port 80→3000)이 정상 생성되어 외부 포트포워딩 및 파드 간 연결이 가능해집니다.
    - **`katenary.v3/map-env` (쿠버네티스 서비스 DNS 동적 바인딩)**:
-     - Docker Compose 환경에서는 `POSTGRES_HOST: postgres`로 통신하지만, 쿠버네티스에서는 Helm 릴리스 이름에 따라 PostgreSQL 서비스의 실제 FQDN이 `<ReleaseName>-getting-started-todo-app-postgres` 형태로 지정됩니다.
+     - Docker Compose 환경에서는 `POSTGRES_HOST: postgres`로 통신하지만, 쿠버네티스에서는 Helm 릴리스 이름에 따라 PostgreSQL 서비스의 실제 FQDN이 `<ReleaseName>-getting-started-todo-app-fastapi-postgres` 형태로 지정됩니다.
      - `map-env` 라벨을 적용하면 Katenary가 생성하는 `backend` ConfigMap 내 `POSTGRES_HOST` 값이 Helm 템플릿(`'{{ include "<chart>.fullname" . }}-postgres'`)으로 변환되어 DB 연결 실패를 완벽히 예방합니다.
    - **`depends_on` 과 InitContainer**:
      - `postgres` 서비스의 `condition: service_healthy` 의존성을 인식하여, Katenary가 백엔드 Deployment 템플릿에 `busybox` 기반의 `wait-for-postgres` InitContainer를 자동 생성합니다. 이를 통해 PostgreSQL 포트(5432)가 정상 응답할 때까지 대기 후 백엔드 메인 컨테이너가 안전하게 기동됩니다.
@@ -257,12 +253,24 @@ python scripts/generate-chart.py local_kind
 - **대상**: `local_kind`, `github_kind`, `gcp_gke`, `all`(기본값, 3개 일괄 생성)
 - **옵션**: `-a 1.0.0`은 `Chart.yaml`의 `appVersion`, `-v 0.1.0`은 `version`이며 둘 다 생략 가능합니다.
 - **스크립트가 하는 일**:
-  1. 임시 폴더 `getting-started-todo-app/`에 소스 Compose 파일을 `compose.yaml`로 복사합니다. (차트 이름은 폴더 이름으로 정해집니다.)
+  1. 임시 폴더 `getting-started-todo-app-fastapi/`에 소스 Compose 파일을 `compose.yaml`로 복사합니다. (차트 이름은 폴더 이름으로 정해집니다.)
+     - 소스: `local_kind` → `compose-local_kind.yaml`, `github_kind` → `compose-prod-GitHub.yml`, `gcp_gke` → `compose-prod-GCPRegistry.yml`
   2. 그 폴더에서 `katenary convert -o <차트 경로> -a <appVersion> -v <version> -i <아이콘 URL> -f`를 실행합니다.
-  3. `scripts/patch-service-type.py`로 backend Service를 `LoadBalancer`, 포트 80→3000으로 패치합니다.
+  3. `templates/NOTES.txt` 의 서비스별 ingress 블록을 이름순으로 정렬합니다 (katenary 는 실행마다 순서가 바뀜 → 같은 입력이면 같은 차트).
+  4. `scripts/patch-service-type.py`로 backend Service를 `LoadBalancer`, 포트 80→3000으로 패치합니다.
+  5. `scripts/sync_charts.py`로 3개 차트의 `templates/backend · postgres/*.yaml` 과 `values.yaml`(이미지 · 태그 · pull 정책 · 스토리지 클래스), 루트의 `my-*-values.yaml` 을 표준 내용으로 덮어씁니다.
+     **이미지 이름 · 태그를 바꾸려면 `sync_charts.py` 의 `CONFIGS` 를 고칩니다** (차트의 `values.yaml` 을 직접 고치면 다음 생성 때 덮어써짐).
+
+| 차트 | 백엔드 이미지 (`values.yaml`) | `imagePullPolicy` | PVC 스토리지 클래스 · 크기 |
+|---|---|---|---|
+| `local_kind` | `todo-lab:main` | `IfNotPresent` (`kind load` 로 넣은 이미지 사용) | `standard` · 1Gi |
+| `github_kind` | `ghcr.io/cstpeace0191/todo-lab:main` | `Always` | `standard` · 1Gi |
+| `gcp_gke` | `asia-northeast3-docker.pkg.dev/ssu-agent-vertex-12345/suntaechung-repo/todo-lab:main` | `Always` | `standard-rwo` · 10Gi |
+
+세 차트 모두 backend `replicas: 2`, Service `LoadBalancer` 80→3000 입니다. 차트별 `README.md` 의 파라미터 표는 katenary 가 compose 에서 만든 값이라 replicas · pull 정책이 `values.yaml` 과 다를 수 있습니다 — 실제 기본값은 `values.yaml` 기준입니다.
 
 > [!IMPORTANT]
-> 프로젝트 루트에서 `katenary convert -c compose-prod-build.yml ...`를 직접 실행하지 마세요. `katenary.exe`는 `-c` 값과 관계없이 현재 폴더의 `compose.yaml`을 기본 파일로 읽으려 합니다. 프로젝트 루트의 `compose.yaml`은 개발용(`develop: watch` 포함)이므로 변환 시 오류가 발생할 수 있습니다. 반드시 제공되는 `scripts/generate-chart.py`를 통해 안전하게 변환하세요.
+> 프로젝트 루트에서 `katenary convert -c compose-local_kind.yaml ...`를 직접 실행하지 마세요. `katenary.exe`는 `-c` 값과 관계없이 현재 폴더의 `compose.yaml`을 기본 파일로 읽으려 합니다. 프로젝트 루트의 `compose.yaml`은 개발용(`develop: watch` 포함)이므로 변환 시 오류가 발생할 수 있습니다. 반드시 제공되는 `scripts/generate-chart.py`를 통해 안전하게 변환하세요.
 
 #### 생성되는 차트 디렉터리 구조:
 ```text
@@ -328,7 +336,7 @@ Get-ChildItem -Directory charts | ForEach-Object { helm lint $_.FullName }
 > **`[INFO] Chart.yaml: icon is recommended` 알림 관련 참고 사항**:
 > - Helm Lint 실행 시 `[INFO] Chart.yaml: icon is recommended` 알림이 출력될 수 있습니다.
 > - 이는 실패(Error)가 아니며, 아티팩트 허브(Artifact Hub) 등 차트 레포지토리에 등록할 때 시각적 아이콘 추가를 권장한다는 안내(INFO)입니다.
-> - 본 프로젝트의 차트에는 공식 앱 아이콘 URL(`icon: https://raw.githubusercontent.com/docker/getting-started-todo-app/master/client/public/favicon.ico`)이 기본 등록되어 있어 경고나 안내 없이 깔끔하게 100% 검증을 통과합니다.
+> - 본 프로젝트의 차트에는 공식 앱 아이콘 URL(`icon: https://raw.githubusercontent.com/cstpeace0191/getting-started-todo-app-fastapi/main/client/public/favicon.ico`, `generate-chart.py` 의 `DEFAULT_ICON`)이 기본 등록되어 있어 경고나 안내 없이 깔끔하게 100% 검증을 통과합니다.
 
 #### 2) 렌더링된 매니페스트 확인 (Template)
 
@@ -364,10 +372,10 @@ kubectl get nodes
    - `backend` 서비스는 프로덕션 타깃(`final`) 이미지를 사용합니다:
      ```bash
      # 1. 프로덕션 이미지 빌드 (FastAPI + React 번들)
-     docker build -t todo-lab-ai:prod --target final .
+     docker build -t todo-lab:main --target final .
 
      # 2. KIND 클러스터(my-k8s)로 이미지 전달
-     kind load docker-image todo-lab-ai:prod --name my-k8s
+     kind load docker-image todo-lab:main --name my-k8s
      ```
 
 2. **Helm 차트 배포 실행**:
@@ -438,8 +446,8 @@ kubectl get nodes
      serviceType: LoadBalancer   # 기본값 LoadBalancer (필요 시 ClusterIP로 변경 가능)
      servicePort: 80             # 표준 HTTP 포트 (포트 번호 없이 접속 가능)
      repository:
-       image: todo-lab-ai
-       tag: prod
+       image: todo-lab
+       tag: main
    ```
 
    > [!TIP]
@@ -448,7 +456,7 @@ kubectl get nodes
    > ```bash
    > python scripts/patch-service-type.py charts/getting-started-todo-app-fastapi.local_kind
    > ```
-   > *(참고: `scripts/generate-chart.py`를 사용하면 변환 직후 이 패치가 자동으로 수행됩니다. `katenary.ps1`의 변환·패치는 프로젝트 루트에 `compose.yaml`이 없을 때만 동작합니다.)*
+   > *(참고: `scripts/generate-chart.py`를 사용하면 변환 직후 이 패치가 자동으로 수행됩니다. `scripts/generate-local_kind-chart.py` 는 local_kind 만 같은 순서로 생성합니다.)*
 
 5. **[실습] 로컬 KIND에서 LoadBalancer 서비스 동작시키기 (`cloud-provider-kind.exe` 사용법)**:
 
@@ -482,17 +490,17 @@ kubectl get nodes
      helm upgrade todo-app charts/getting-started-todo-app-fastapi.local_kind --set backend.serviceType=LoadBalancer
 
      # 방법 3. 이미 배포된 서비스의 타입을 kubectl patch로 즉시 변경
-     kubectl patch svc todo-app-getting-started-todo-app-backend -p '{"spec": {"type": "LoadBalancer"}}'
+     kubectl patch svc todo-app-getting-started-todo-app-fastapi-backend -p '{"spec": {"type": "LoadBalancer"}}'
      ```
 
    - **3단계: 할당된 `EXTERNAL-IP` 실시간 확인**:
      ```bash
-     kubectl get svc todo-app-getting-started-todo-app-backend -w
+     kubectl get svc todo-app-getting-started-todo-app-fastapi-backend -w
      ```
      `cloud-provider-kind.exe`가 실행 중이면 몇 초 내에 `<pending>` 상태가 풀리고 IP가 자동 할당됩니다:
      ```text
      NAME                                        TYPE           CLUSTER-IP      EXTERNAL-IP   PORT(S)        AGE
-     todo-app-getting-started-todo-app-backend   LoadBalancer   10.96.120.45    172.18.0.5    80:30158/TCP   15s
+     todo-app-getting-started-todo-app-fastapi-backend   LoadBalancer   10.96.120.45    172.18.0.5    80:30158/TCP   15s
      ```
 
    - **4단계: 웹 브라우저 접속 테스트**:
@@ -512,7 +520,7 @@ kubectl get nodes
 클러스터 내부의 백엔드 서비스를 로컬 PC의 포트로 포워딩합니다:
 
 ```bash
-kubectl port-forward svc/todo-app-getting-started-todo-app-backend 8080:80
+kubectl port-forward svc/todo-app-getting-started-todo-app-fastapi-backend 8080:80
 ```
 
 - **접속 URL**: **[http://localhost:8080](http://localhost:8080)**  
@@ -533,11 +541,11 @@ kubectl port-forward svc/todo-app-getting-started-todo-app-backend 8080:80
    helm upgrade todo-app charts/getting-started-todo-app-fastapi.local_kind -f lb-values.yaml
 
    # 또는 kubectl patch로 즉시 변경
-   kubectl patch svc todo-app-getting-started-todo-app-backend -p '{"spec": {"type": "LoadBalancer"}}'
+   kubectl patch svc todo-app-getting-started-todo-app-fastapi-backend -p '{"spec": {"type": "LoadBalancer"}}'
    ```
 2. **할당된 공인/외부 IP(EXTERNAL-IP) 확인**:
    ```bash
-   kubectl get svc todo-app-getting-started-todo-app-backend -w
+   kubectl get svc todo-app-getting-started-todo-app-fastapi-backend -w
    ```
    *(KIND는 `cloud-provider-kind`가 수 초 내에 할당하며, GKE는 클라우드 로드밸런서 생성까지 1~2분 정도 소요될 수 있습니다.)*
 
@@ -563,12 +571,12 @@ kubectl port-forward svc/todo-app-getting-started-todo-app-backend 8080:80
   docker exec -it my-k8s-control-plane crictl images
 
   # 2. 업로드된 로컬 이미지 삭제 (containerd 접두사 docker.io/library/ 포함 또는 Image ID 사용)
-  docker exec -it my-k8s-control-plane crictl rmi docker.io/library/todo-lab-ai:prod
-  docker exec -it my-k8s-worker crictl rmi docker.io/library/todo-lab-ai:prod
-  docker exec -it my-k8s-worker2 crictl rmi docker.io/library/todo-lab-ai:prod
+  docker exec -it my-k8s-control-plane crictl rmi docker.io/library/todo-lab:main
+  docker exec -it my-k8s-worker crictl rmi docker.io/library/todo-lab:main
+  docker exec -it my-k8s-worker2 crictl rmi docker.io/library/todo-lab:main
 
   # 3. (선택) 로컬 호스트의 도커 이미지도 함께 정리할 경우
-  docker rmi todo-lab-ai:prod
+  docker rmi todo-lab:main
   ```
 
 - **(트러블슈팅) LoadBalancer 서비스 삭제 시 무한 대기할 경우**:
@@ -581,7 +589,7 @@ kubectl port-forward svc/todo-app-getting-started-todo-app-backend 8080:80
 
 ### 7. 원격 GitHub Registry(GHCR) 이미지 사용 시 Chart 생성 및 배포
 
-로컬에서 백엔드 도커 이미지를 직접 빌드(`docker build`)하지 않고, GitHub Container Registry(GHCR) 등에 미리 빌드 및 푸시되어 있는 원격 이미지(`ghcr.io/cstpeace0191/todo-lab-ai:prod`)를 다운로드하여 배포하는 절차 및 실전 트러블슈팅 가이드입니다.
+로컬에서 백엔드 도커 이미지를 직접 빌드(`docker build`)하지 않고, GitHub Container Registry(GHCR) 등에 미리 빌드 및 푸시되어 있는 원격 이미지(`ghcr.io/cstpeace0191/todo-lab:main`)를 다운로드하여 배포하는 절차 및 실전 트러블슈팅 가이드입니다.
 
 #### 1) Compose 파일 설정 (`compose-prod-GitHub.yml`)
 `backend` 서비스에서 `build:` 섹션을 완전히 제거하고, `image:` 속성에 원격 레지스트리 경로와 태그를 직접 지정합니다:
@@ -600,7 +608,7 @@ services:
 
   backend:
     # 원격 GitHub Container Registry(GHCR) 이미지 지정 (build 블록 제거)
-    image: ghcr.io/cstpeace0191/todo-lab-ai:prod
+    image: ghcr.io/cstpeace0191/todo-lab:main
     ports:
       - 3000:3000
     expose:
@@ -636,7 +644,7 @@ python scripts/generate-chart.py github_kind
 > ```text
 > ❕ Port name not found for port 3000 in service backend. Using port number instead
 > ```
-> 이 메시지는 에러가 아닙니다. 3000번 포트는 IANA 표준 포트 사전에 등록된 공식 명칭이 없으므로, Katenary가 쿠버네티스 표준 포트 이름인 `name: port-3000`을 자동으로 안전하게 부여했다는 정상 안내입니다.
+> 이 메시지는 에러가 아닙니다. 3000번 포트는 IANA 표준 포트 사전에 등록된 공식 명칭이 없으므로, Katenary가 쿠버네티스 표준 포트 이름인 `name: port-3000`을 자동으로 부여했다는 정상 안내입니다. 이후 `sync_charts.py` 가 backend 템플릿을 표준 내용으로 덮어써서 최종 차트의 포트 이름은 `http` 입니다.
 
 #### 3) 생성되는 Helm Chart 결과 분석 (`values.yaml` & `service.yaml` / `deployment.yaml`)
 
@@ -648,10 +656,10 @@ python scripts/generate-chart.py github_kind
     serviceType: LoadBalancer   # 기본값 LoadBalancer (클라우드/KIND 로드밸런서 지원)
     servicePort: 80             # 표준 HTTP 포트 (포트 번호 없이 접속 가능)
     repository:
-      image: ghcr.io/cstpeace0191/todo-lab-ai
-      tag: prod
-    replicas: 1
-    imagePullPolicy: IfNotPresent
+      image: ghcr.io/cstpeace0191/todo-lab
+      tag: main
+    replicas: 2
+    imagePullPolicy: Always
   ```
 - **`charts/getting-started-todo-app-fastapi.github_kind/templates/backend/service.yaml`**:
   ```yaml
@@ -674,7 +682,7 @@ python scripts/generate-chart.py github_kind
     imagePullPolicy: {{ .Values.backend.imagePullPolicy }}
     ports:
     - containerPort: 3000
-      name: port-3000
+      name: http
   ```
 
 #### 4) 차트 검증, 설정값 추출 및 배포 실행
@@ -714,7 +722,7 @@ GitHub Packages(GHCR)는 최초 생성 시 기본값이 **Private(비공개)** �
 * **해결 방법 A: GitHub 웹에서 패키지를 "Public(공개)"으로 전환 (가장 간단하고 권장)**
   1. GitHub 웹 브라우저에서 본인의 Packages 탭으로 이동:  
      `https://github.com/cstpeace0191?tab=packages` (또는 해당 저장소 우측의 Packages 메뉴)
-  2. `todo-lab-ai` 패키지 클릭
+  2. `todo-lab` 패키지 클릭
   3. 오른쪽 하단의 **Package settings** 클릭
   4. 맨 아래 **Danger Zone**의 **Change package visibility** 클릭 → **`Public`** 선택 후 저장
   5. 변경 후 기존 파드를 재시작하면 정상적으로 이미지를 다운로드합니다:
@@ -737,11 +745,11 @@ GitHub Packages(GHCR)는 최초 생성 시 기본값이 **Private(비공개)** �
      ```
 
 * **해결 방법 C: 로컬 빌드 이미지를 태깅하여 KIND 노드로 직접 로드 (오프라인/로컬 테스트)**
-  로컬에 이미 빌드된 `todo-lab-ai:prod` 이미지가 있는 경우, GHCR 태그로 지정한 뒤 KIND 클러스터로 직접 로드하면 `imagePullPolicy: IfNotPresent`에 의해 원격 다운로드 인증 없이 즉시 기동됩니다:
+  로컬에 이미 빌드된 `todo-lab:main` 이미지가 있는 경우, GHCR 태그로 지정한 뒤 KIND 클러스터로 직접 로드합니다. github_kind 차트의 기본 `imagePullPolicy` 는 `Always` 이므로 **`IfNotPresent` 로 바꿔야** 노드에 넣은 이미지를 씁니다 (클러스터 이름은 `my-k8s` — 컨텍스트 이름 `kind-my-k8s` 가 아님):
   ```powershell
-  docker tag todo-lab-ai:prod ghcr.io/cstpeace0191/todo-lab-ai:prod
-  kind load docker-image ghcr.io/cstpeace0191/todo-lab-ai:prod --name my-k8s
-  kubectl delete pod -l katenary.v3/component=backend
+  docker tag todo-lab:main ghcr.io/cstpeace0191/todo-lab:main
+  kind load docker-image ghcr.io/cstpeace0191/todo-lab:main --name my-k8s
+  helm upgrade todo-app charts/getting-started-todo-app-fastapi.github_kind --set backend.imagePullPolicy=IfNotPresent
   ```
 
 ##### 원인 2: 이미지 경로 또는 태그명 불일치 (Not Found / Manifest Unknown)
@@ -758,11 +766,11 @@ GitHub Packages(GHCR)는 최초 생성 시 기본값이 **Private(비공개)** �
 
 ```bash
 # 1. 서비스 상태 및 EXTERNAL-IP 확인
-kubectl get svc todo-app-getting-started-todo-app-backend
+kubectl get svc todo-app-getting-started-todo-app-fastapi-backend
 ```
 ```text
 NAME                                        TYPE           CLUSTER-IP    EXTERNAL-IP   PORT(S)
-todo-app-getting-started-todo-app-backend   LoadBalancer   10.96.76.26   172.18.0.5    80:31674/TCP
+todo-app-getting-started-todo-app-fastapi-backend   LoadBalancer   10.96.76.26   172.18.0.5    80:31674/TCP
 ```
 
 - Linux: 포트 번호(`:3000`)를 붙이지 않고 할당된 IP로 접속합니다:  
@@ -771,7 +779,7 @@ todo-app-getting-started-todo-app-backend   LoadBalancer   10.96.76.26   172.18.
 
 ##### 방법 2. 로컬 포트포워딩 접속 (포트 80 매핑)
 ```bash
-kubectl port-forward svc/todo-app-getting-started-todo-app-backend 8080:80
+kubectl port-forward svc/todo-app-getting-started-todo-app-fastapi-backend 8080:80
 ```
 - 웹 브라우저에서 **[http://localhost:8080](http://localhost:8080)** 로 접속합니다.
 
@@ -779,7 +787,7 @@ kubectl port-forward svc/todo-app-getting-started-todo-app-backend 8080:80
 
 ### 8. 원격 GCP Artifact Registry 이미지 사용 시 Chart 생성 및 배포
 
-Google Cloud Platform(GCP)의 Artifact Registry에 저장된 원격 이미지(`asia-northeast3-docker.pkg.dev/ssu-agent-vertex-12345/suntaechung-repo/todo-lab-ai:prod`)를 다운로드하여 Helm Chart로 배포하는 절차입니다. (GCP 인증은 아래 3)항 참조)
+Google Cloud Platform(GCP)의 Artifact Registry에 저장된 원격 이미지(`asia-northeast3-docker.pkg.dev/ssu-agent-vertex-12345/suntaechung-repo/todo-lab:main`)를 다운로드하여 Helm Chart로 배포하는 절차입니다. (GCP 인증은 아래 3)항 참조)
 
 #### 1) Compose 파일 설정 (`compose-prod-GCPRegistry.yml`)
 `backend` 서비스에서 `build:` 섹션을 생략하고, GCP Artifact Registry의 전체 이미지 경로를 지정합니다:
@@ -802,7 +810,7 @@ services:
 
   backend:
     # GCP Artifact Registry 원격 이미지 지정
-    image: asia-northeast3-docker.pkg.dev/ssu-agent-vertex-12345/suntaechung-repo/todo-lab-ai:prod
+    image: asia-northeast3-docker.pkg.dev/ssu-agent-vertex-12345/suntaechung-repo/todo-lab:main
     ports:
       - 3000:3000
     expose:
@@ -825,7 +833,7 @@ services:
   * `asia-northeast3-docker.pkg.dev`: 서울 리전 Docker 호스트 엔드포인트
   * `ssu-agent-vertex-12345`: GCP 프로젝트 ID
   * `suntaechung-repo`: Artifact Registry 표준 Docker 저장소명
-  * `todo-lab-ai`: 이미지 패키지명
+  * `todo-lab`: 이미지 패키지명
   * `prod`: 이미지 태그
 
 #### 2) Katenary를 통한 Helm Chart 변환
@@ -845,11 +853,11 @@ python scripts/generate-chart.py gcp_gke
     servicePort: 80             # 표준 HTTP 포트 (포트 번호 없이 접속 가능)
     repository:
       # GCP 저장소 경로가 자동으로 매핑됨
-      image: asia-northeast3-docker.pkg.dev/ssu-agent-vertex-12345/suntaechung-repo/todo-lab-ai
+      image: asia-northeast3-docker.pkg.dev/ssu-agent-vertex-12345/suntaechung-repo/todo-lab
       # 태그 분리
-      tag: prod
-    replicas: 1
-    imagePullPolicy: IfNotPresent
+      tag: main
+    replicas: 2
+    imagePullPolicy: Always
   ```
   - **`service.yaml` 매핑 사양**:
     `spec.type: {{ .Values.backend.serviceType | default "LoadBalancer" }}`  
@@ -858,6 +866,8 @@ python scripts/generate-chart.py gcp_gke
 #### 3) KIND 클러스터 배포 시 GCP 인증 Secret 설정
 
 GCP Artifact Registry는 기본적으로 **프라이빗(Private)** 이므로, 외부 쿠버네티스(KIND) 클러스터가 이미지를 가져오려면 인증 Secret이 필요합니다.
+
+> 현재 `suntaechung-repo` 는 [방법 3]으로 **Public** 이 되어 있어 Secret 없이 받을 수 있습니다. 같은 프로젝트의 **GKE** 노드는 Private 이어도 기본 서비스 계정으로 받을 수 있습니다.
 
 ##### [방법 1] GCP 서비스 계정 키(JSON)를 이용한 Secret 생성 (권장, 영구적)
 1. GCP IAM 콘솔에서 `Artifact Registry 읽기 권한(roles/artifactregistry.reader)`을 가진 서비스 계정을 생성하고 키 파일(`key.json`)을 다운로드합니다.
@@ -946,13 +956,13 @@ helm install todo-app charts/getting-started-todo-app-fastapi.gcp_gke -f my-gcp_
 
 ```bash
 # 외부 IP(EXTERNAL-IP) 할당 상태 확인
-kubectl get svc todo-app-getting-started-todo-app-backend -w
+kubectl get svc todo-app-getting-started-todo-app-fastapi-backend -w
 ```
 
 * **출력 예시**:
   ```text
   NAME                                        TYPE           CLUSTER-IP      EXTERNAL-IP     PORT(S)        AGE
-  todo-app-getting-started-todo-app-backend   LoadBalancer   10.96.19.197    34.64.xxx.xxx   80:31635/TCP   1m
+  todo-app-getting-started-todo-app-fastapi-backend   LoadBalancer   10.96.19.197    34.64.xxx.xxx   80:31635/TCP   1m
   ```
 
 * **접속 방법**:
@@ -964,7 +974,7 @@ kubectl get svc todo-app-getting-started-todo-app-backend -w
     - Linux 접속: **`http://<EXTERNAL-IP>`** (예: `http://172.18.0.5`)
     - Windows · macOS 접속: **`http://localhost:<매핑된 포트>`** (`docker ps --filter "name=kindccm"`로 확인)
   * **(대안) 포트포워딩 접속 (테스트용)**:
-    - `kubectl port-forward svc/todo-app-getting-started-todo-app-backend 8080:80` 실행 후 **[http://localhost:8080](http://localhost:8080)** 접속
+    - `kubectl port-forward svc/todo-app-getting-started-todo-app-fastapi-backend 8080:80` 실행 후 **[http://localhost:8080](http://localhost:8080)** 접속
 
 > [!CAUTION]
 > **GCP GKE 리소스 정리 안내**:  

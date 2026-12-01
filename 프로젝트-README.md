@@ -40,6 +40,20 @@ Compose 파일, 최적화된 다단계(Multi-stage) Dockerfile, CI/CD, Kubernete
   - `charts/getting-started-todo-app-fastapi.gcp_gke`: GCP Artifact Registry 연동용
 - **자동화 스크립트 체계 (`scripts/`)**: Katenary 기반의 Helm 차트 생성(`generate-chart.py`), 서비스 타입 패치(`patch-service-type.py`), 배포 매니페스트 동기화(`sync_charts.py`) 파이프라인 완비.
 - **멀티 레지스트리 지원**: Local Docker 데몬, GitHub Container Registry (GHCR), GCP Artifact Registry 대응.
+- **CI/CD · GitOps**: `ci-build-promote-publish.yml` (테스트 → 이미지 빌드 → ghcr · GAR push → Config 저장소 승격 PR) + Argo CD (`cstpeace0191/todo-lab-config` 를 GKE 의 `todo-dev` · `todo-stg` · `todo-prod` 에 동기화). GAR push 는 키 파일 없이 Workload Identity Federation 으로 인증.
+
+### 📚 관련 문서
+
+| 문서 | 내용 |
+|---|---|
+| [README(HelmChart).md](README(HelmChart).md) | Katenary 로 Helm 차트 생성(`scripts/generate-chart.py`) · KIND · GKE 배포 |
+| [kind-workflow.md](kind-workflow.md) | Windows(winget) 에 kind 설치 · `my-k8s` 클러스터 생성 · Argo CD 설치 |
+| [GKE-workflow.md](GKE-workflow.md) | GKE 클러스터 `suntaechung-k8s-cluster` 생성 · GAR Public · Argo CD 설치 |
+| [GitHubRegistry-Configuration.md](GitHubRegistry-Configuration.md) | GitHub 저장소 생성 · ghcr 패키지 Public 전환 |
+| [ArgoCD-workflow.md](ArgoCD-workflow.md) | Argo CD 저장소 등록 · ApplicationSet · dev → stg → prod 승격 기록 |
+| [.github/workflows/ci-build-promote-publish.md](.github/workflows/ci-build-promote-publish.md) | CI · publish · promote 워크플로 해설 |
+| `../todo-lab-config/README.md` | Config 저장소 구성 이유 · Argo CD 등록 · Actions → 배포 흐름 |
+| `../README.md` | CI/CD 를 위한 GitHub · GCP(WIF) 설정 |
 
 ## 애플리케이션 아키텍처
 
@@ -284,16 +298,10 @@ docker compose watch          # 이미 떠 있는 서비스에 감시만 추가
 |--------------|-----------|--------|------|
 | `compose.yaml` (개발) | `backend/src`, `client/src` | `sync` | 코드 수정이 즉시 반영됨 |
 | `compose.yaml` (개발) | `requirements.txt`, `package.json` | `rebuild` | 패키지가 바뀌면 이미지 재빌드 |
-| `compose-prod-build.yml` (운영 빌드) | `backend/src`, `client/src`, `requirements.txt`, `package.json` 전부 | `rebuild` | 운영 이미지는 React 가 정적 파일로 빌드되어 들어 있어 `sync` 가 불가능하므로 항상 재빌드 |
-
-운영 빌드 구성에서 감시를 쓰려면 다음과 같이 실행합니다. 변경할 때마다 빌드가 일어나므로 개발용보다 느립니다.
-
-```
-docker compose -f compose-prod-build.yml up --build --watch
-```
+| `compose-prod-build.yml` (운영 빌드) | 없음 | — | `develop.watch` 설정이 없습니다. 운영 이미지는 React 가 정적 파일로 빌드되어 들어 있어 `sync` 가 불가능하므로, 코드를 바꾸면 `docker compose -f compose-prod-build.yml up --build` 로 다시 빌드합니다 |
 
 > 참고: `watch` 는 `build:` 가 정의된 서비스에만 적용됩니다. `image:` 만 있는 서비스(`proxy`, `postgres`)와
-> `compose-prod-GitHub.yml` (미리 빌드된 이미지 사용)에서는 감시할 소스가 없어 의미가 없습니다.
+> `compose-prod-GitHub.yml` · `compose-prod-GCPRegistry.yml` (미리 빌드된 이미지 사용)에서는 감시할 소스가 없어 의미가 없습니다.
 
 DB 확인을 돕기 위해 개발 스택에는 Adminer 도 포함되어 있으며
 [http://db.localhost](http://db.localhost) 에서 접속할 수 있습니다
@@ -441,32 +449,37 @@ SQLite 로 바꾸려면 backend 의 `POSTGRES_*` 환경변수와 `depends_on: po
 docker compose -f compose-prod-build.yml up --build
 ```
 
-`compose-prod-build.yml` 은 운영 이미지를 **`todo-lab-ai:prod`** 라는 이름으로 빌드합니다.
+`compose-prod-build.yml` 은 운영 이미지를 **`todo-lab:main`** 라는 이름으로 빌드합니다.
 이 이미지를 아래 절차로 레지스트리에 올리면, 다른 컴퓨터·Kubernetes(GKE 등)에서 내려받아 쓸 수 있습니다.
 
 | 대상 레지스트리 | 이미지 전체 이름 | 사용하는 YAML |
 |-----------------|------------------|---------------|
-| 로컬 | `todo-lab-ai:prod` | `compose-prod-build.yml`, `kind-deployment-Local.yaml` |
-| GitHub (ghcr.io) | `ghcr.io/<Your registry>/todo-lab-ai:prod` (예: `ghcr.io/cstpeace0191/todo-lab-ai:prod`) | `compose-prod-GitHub.yml`, `GKE-deployment-GitHub.yaml` |
-| GCP Artifact Registry | `asia-northeast3-docker.pkg.dev/<Your GCP Project ID>/<Your name-repo>/todo-lab-ai:prod` (예: `asia-northeast3-docker.pkg.dev/ssu-agent-vertex-12345/suntaechung-repo/todo-lab-ai:prod`) | `compose-prod-GCPRegistry.yml`, `GKE-deployment-GCP.yaml` |
+| 로컬 | `todo-lab:main` | `compose-prod-build.yml`, `kind-deployment-Local.yaml` |
+| GitHub (ghcr.io) | `ghcr.io/<Your registry>/todo-lab:main` (예: `ghcr.io/cstpeace0191/todo-lab:main`) | `compose-prod-GitHub.yml`, `GKE-deployment-GitHub.yaml` |
+| GCP Artifact Registry | `asia-northeast3-docker.pkg.dev/<Your GCP Project ID>/<Your name-repo>/todo-lab:main` (예: `asia-northeast3-docker.pkg.dev/ssu-agent-vertex-12345/suntaechung-repo/todo-lab:main`) | `compose-prod-GCPRegistry.yml`, `GKE-deployment-GCP.yaml` |
+
+> **CI 가 자동으로 push 합니다.** `main` 에 push 하면 `.github/workflows/ci-build-promote-publish.yml` 이 테스트를 통과한 이미지를
+> ghcr.io 와 GCP Artifact Registry 에 `:<커밋 SHA>` · `:main` 두 태그로 올리고, Config 저장소(`todo-lab-config`)에 dev 승격 PR 을 엽니다.
+> 아래의 수동 push 절차는 CI 없이 직접 올려 보거나 문제를 확인할 때 씁니다.
+> 설정 방법은 상위 폴더 `../README.md` 의 "CI/CD 를 위한 GitHub · GCP 설정", 배포 흐름은 [ArgoCD-workflow.md](ArgoCD-workflow.md) 를 참고하세요.
 
 ### GitHub 레지스트리(ghcr.io)에 이미지 push 하기
 
 `<Your registry>` 는 본인의 GitHub 사용자명(또는 조직명)입니다. 이 문서에서는 예시로 `cstpeace0191` 을 사용합니다.
 레지스트리 주소와 사용자명은 **반드시 소문자**여야 합니다.
 
-**1) 이미지 빌드** — 이미 `docker compose -f compose-prod-build.yml build` 를 했다면 `todo-lab-ai:prod` 가 만들어져 있습니다. 직접 빌드하려면:
+**1) 이미지 빌드** — 이미 `docker compose -f compose-prod-build.yml build` 를 했다면 `todo-lab:main` 가 만들어져 있습니다. 직접 빌드하려면:
 
 ```
-docker build --target final -t todo-lab-ai:prod .
+docker build --target final -t todo-lab:main .
 ```
 
 **2) 태깅** — 로컬 이미지에 레지스트리 경로가 포함된 이름을 하나 더 붙입니다. (이미지가 복사되는 것이 아니라 이름만 추가됩니다.)
 
 ```
-docker tag todo-lab-ai:prod ghcr.io/<Your registry>/todo-lab-ai:prod
+docker tag todo-lab:main ghcr.io/<Your registry>/todo-lab:main
 # 예시
-docker tag todo-lab-ai:prod ghcr.io/cstpeace0191/todo-lab-ai:prod
+docker tag todo-lab:main ghcr.io/cstpeace0191/todo-lab:main
 ```
 
 **3) Docker 에서 GitHub 인증** — GitHub 비밀번호는 사용할 수 없고 **Personal Access Token(classic)** 이 필요합니다.
@@ -497,22 +510,22 @@ echo $GHCR_TOKEN | docker login ghcr.io -u cstpeace0191 --password-stdin
 **4) GitHub Repository(Packages) 에 push**
 
 ```
-docker push ghcr.io/<Your registry>/todo-lab-ai:prod
+docker push ghcr.io/<Your registry>/todo-lab:main
 # 예시
-docker push ghcr.io/cstpeace0191/todo-lab-ai:prod
+docker push ghcr.io/cstpeace0191/todo-lab:main
 ```
 
-push 가 끝나면 GitHub 프로필의 **Packages** 탭에서 `todo-lab-ai` 를 확인할 수 있습니다.
+push 가 끝나면 GitHub 프로필의 **Packages** 탭에서 `todo-lab` 를 확인할 수 있습니다.
 
 #### 4-1) GitHub 패키지를 Public으로 전환하기 (권장)
 GitHub Packages(ghcr.io)에 처음 push된 이미지는 기본값이 **Private(비공개)** 입니다. Private 상태에서는 외부 클러스터(GKE, kind 등)에서 이미지를 가져올 때 인증 오류(`ErrImagePull`, `ImagePullBackOff`)가 발생하므로, 누구나 받을 수 있도록 **Public**으로 전환하는 것이 가장 편리합니다:
 
 1. **GitHub 웹사이트 접속** 후 우측 상단 프로필 아이콘 → **Your profile** 클릭
-2. 상단 탭 중 **Packages** 클릭 → 방금 push한 **`todo-lab-ai`** 패키지 클릭
+2. 상단 탭 중 **Packages** 클릭 → 방금 push한 **`todo-lab`** 패키지 클릭
 3. 우측 하단의 **Package settings** 클릭
 4. 페이지 맨 아래 **Danger Zone** 섹션으로 스크롤 이동
 5. **Change package visibility** (또는 Change visibility) 버튼 클릭
-6. **Public** 을 선택하고 안내 문구에 따라 패키지 이름(`todo-lab-ai`)을 입력한 뒤 확인 버튼 클릭
+6. **Public** 을 선택하고 안내 문구에 따라 패키지 이름(`todo-lab`)을 입력한 뒤 확인 버튼 클릭
 7. ✅ 이제 GKE나 kind 등 어떤 환경에서도 별도의 인증 Secret(`imagePullSecrets`) 없이 즉시 이미지를 pull할 수 있습니다.
 
 > 🔒 **Private 상태를 유지해야 하는 경우**:
@@ -537,9 +550,9 @@ docker compose -f compose-prod-GitHub.yml up -d
 최종 이미지 이름:
 
 ```
-asia-northeast3-docker.pkg.dev/<Your GCP Project ID>/<Your name-repo>/todo-lab-ai:prod
+asia-northeast3-docker.pkg.dev/<Your GCP Project ID>/<Your name-repo>/todo-lab:main
 # 예시
-asia-northeast3-docker.pkg.dev/ssu-agent-vertex-12345/suntaechung-repo/todo-lab-ai:prod
+asia-northeast3-docker.pkg.dev/ssu-agent-vertex-12345/suntaechung-repo/todo-lab:main
 ```
 
 **1) Windows 에 gcloud CLI 설치**
@@ -582,9 +595,9 @@ gcloud services enable artifactregistry.googleapis.com
 Docker 이미지를 담을 저장소가 없다면 생성합니다.
 
 ```
-gcloud artifacts repositories create <Your name-repo> --repository-format=docker --location=asia-northeast3 --description="todo-lab-ai images"
+gcloud artifacts repositories create <Your name-repo> --repository-format=docker --location=asia-northeast3 --description="todo-lab images"
 # 예시
-gcloud artifacts repositories create suntaechung-repo --repository-format=docker --location=asia-northeast3 --description="todo-lab-ai images"
+gcloud artifacts repositories create suntaechung-repo --repository-format=docker --location=asia-northeast3 --description="todo-lab images"
 ```
 
 확인:
@@ -608,17 +621,17 @@ gcloud auth configure-docker asia-northeast3-docker.pkg.dev
 **5) 태깅**
 
 ```
-docker tag todo-lab-ai:prod asia-northeast3-docker.pkg.dev/<Your GCP Project ID>/<Your name-repo>/todo-lab-ai:prod
+docker tag todo-lab:main asia-northeast3-docker.pkg.dev/<Your GCP Project ID>/<Your name-repo>/todo-lab:main
 # 예시
-docker tag todo-lab-ai:prod asia-northeast3-docker.pkg.dev/ssu-agent-vertex-12345/suntaechung-repo/todo-lab-ai:prod
+docker tag todo-lab:main asia-northeast3-docker.pkg.dev/ssu-agent-vertex-12345/suntaechung-repo/todo-lab:main
 ```
 
 **6) GCP Artifact Registry 에 push**
 
 ```
-docker push asia-northeast3-docker.pkg.dev/<Your GCP Project ID>/<Your name-repo>/todo-lab-ai:prod
+docker push asia-northeast3-docker.pkg.dev/<Your GCP Project ID>/<Your name-repo>/todo-lab:main
 # 예시
-docker push asia-northeast3-docker.pkg.dev/ssu-agent-vertex-12345/suntaechung-repo/todo-lab-ai:prod
+docker push asia-northeast3-docker.pkg.dev/ssu-agent-vertex-12345/suntaechung-repo/todo-lab:main
 ```
 
 push 확인:
@@ -661,16 +674,16 @@ docker compose down
 
 ## Kubernetes 배포
 
-운영 이미지(`todo-lab-ai:prod`)를 Kubernetes 에 배포하는 두 가지 방법입니다.
+운영 이미지(`todo-lab:main`)를 Kubernetes 에 배포하는 두 가지 방법입니다.
 Deployment 매니페스트는 모두 **같은 구조**(Secret + ConfigMap + PVC + `postgres` Pod/Service + `todo-backend` Deployment)이며
 이미지 위치와 스토리지 클래스만 다릅니다.
 
 | 매니페스트 | 대상 | 이미지 | PVC 스토리지 클래스 |
 |------------|------|--------|---------------------|
-| `kind-deployment-Local.yaml` | kind | `todo-lab-ai:prod` (로컬 빌드, `kind load` 로 주입) | `standard` (1Gi) |
-| `kind-deployment-GitHub.yaml` | kind | `ghcr.io/<Your registry>/todo-lab-ai:prod` | `standard` (1Gi) |
-| `GKE-deployment-GitHub.yaml` | GKE | `ghcr.io/<Your registry>/todo-lab-ai:prod` | `standard-rwo` (10Gi) |
-| `GKE-deployment-GCP.yaml` | GKE | `asia-northeast3-docker.pkg.dev/<Your GCP Project ID>/<Your name-repo>/todo-lab-ai:prod` | `standard-rwo` (10Gi) |
+| `kind-deployment-Local.yaml` | kind | `todo-lab:main` (로컬 빌드, `kind load` 로 주입) | `standard` (1Gi) |
+| `kind-deployment-GitHub.yaml` | kind | `ghcr.io/<Your registry>/todo-lab:main` | `standard` (1Gi) |
+| `GKE-deployment-GitHub.yaml` | GKE | `ghcr.io/<Your registry>/todo-lab:main` | `standard-rwo` (10Gi) |
+| `GKE-deployment-GCP.yaml` | GKE | `asia-northeast3-docker.pkg.dev/<Your GCP Project ID>/<Your name-repo>/todo-lab:main` | `standard-rwo` (10Gi) |
 
 공통 사항:
 
@@ -738,22 +751,22 @@ kind 는 클러스터 생성 시 `~/.kube/config` 에 컨텍스트 `kind-<클러
 
 ```
 kubectl config get-contexts                      # 컨텍스트 목록 (* 가 현재)
-kubectl config use-context kind-todo-cluster     # 다른 클러스터(GKE 등)를 보고 있었다면 전환
-kubectl cluster-info --context kind-todo-cluster
+kubectl config use-context kind-my-k8s     # 다른 클러스터(GKE 등)를 보고 있었다면 전환
+kubectl cluster-info --context kind-my-k8s
 kubectl get nodes                                # 3개 노드(control-plane 1 + worker 2)가 Ready 인지 확인
 ```
 
 > `The connection to the server localhost:8080 was refused` 오류는 현재 컨텍스트가 없다는 뜻입니다.
-> `kind export kubeconfig --name todo-cluster` 로 kubeconfig 를 다시 만들 수 있습니다.
+> `kind export kubeconfig --name my-k8s` 로 kubeconfig 를 다시 만들 수 있습니다.
 
 **4) 이미지를 kind 노드에 적재 (`kind load docker-image`)**
 
-kind 노드는 호스트의 Docker 이미지 저장소와 **분리**되어 있어, 로컬에서 빌드한 `todo-lab-ai:prod` 를 노드 안으로 직접 넣어야 합니다.
+kind 노드는 호스트의 Docker 이미지 저장소와 **분리**되어 있어, 로컬에서 빌드한 `todo-lab:main` 를 노드 안으로 직접 넣어야 합니다.
 (`kind-deployment-Local.yaml` 은 `imagePullPolicy: IfNotPresent` 로 이 이미지를 사용합니다.)
 
 ```
-docker build --target final -t todo-lab-ai:prod .
-kind load docker-image todo-lab-ai:prod --name my-k8s
+docker build --target final -t todo-lab:main .
+kind load docker-image todo-lab:main --name my-k8s
 ```
 
 > 이미지를 다시 빌드한 뒤에는 `kind load` 를 다시 실행하고 `kubectl rollout restart deployment/todo-backend` 로 반영합니다.
@@ -803,7 +816,7 @@ kubectl apply -f kind-ingress.yaml
 ```
 kubectl delete -f kind-ingress.yaml -f kind-service-cip.yaml -f kind-service-np.yaml -f kind-service-lb.yaml --ignore-not-found
 kubectl delete -f kind-deployment-Local.yaml      # PVC 도 함께 삭제되어 DB 데이터가 사라집니다
-kind delete cluster --name todo-cluster           # 클러스터 전체 삭제
+kind delete cluster --name my-k8s           # 클러스터 전체 삭제
 ```
 
 ---
@@ -926,7 +939,7 @@ kubectl apply -f GKE-deployment-GitHub.yaml
                - name: ghcr-secret
              containers:
                - name: backend
-                 image: ghcr.io/<Your registry>/todo-lab-ai:prod
+                 image: ghcr.io/<Your registry>/todo-lab:main
        ```
      - **방법 B (기본 ServiceAccount에 자동 연결 - YAML 수정 불필요, 추천)**:
        네임스페이스의 기본 계정에 시크릿을 패치하면 모든 파드가 자동으로 인증을 사용합니다:

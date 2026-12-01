@@ -2,7 +2,7 @@
 """Regenerate the local_kind Helm chart and apply the service-type patch.
 
 Why this script exists:
-  `katenary convert -c compose-prod-build.yml ...` fails with
+  `katenary convert -c compose-local_kind.yaml ...` fails with
   "no configuration file provided: not found" when run from this repository,
   because katenary always loads a base compose.yaml from the working directory
   and treats `-c` files only as overrides. This repository's base compose.yaml
@@ -21,7 +21,7 @@ import tempfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-SOURCE_COMPOSE = REPO / "compose-prod-build.yml" if (REPO / "compose-prod-build.yml").is_file() else REPO / "compose-local_kind.yaml"
+SOURCE_COMPOSE = REPO / "compose-local_kind.yaml"   # 차트 생성 전용 (katenary 라벨 포함)
 CHART_OUT = REPO / "charts" / "getting-started-todo-app-fastapi.local_kind"
 PROJECT_DIR_NAME = "getting-started-todo-app-fastapi"
 DEFAULT_ICON = "https://raw.githubusercontent.com/cstpeace0191/getting-started-todo-app-fastapi/main/client/public/favicon.ico"

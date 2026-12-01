@@ -1,10 +1,10 @@
-# Values for asia-northeast3-docker.pkg.dev/ssu-agent-vertex-12345/suntaechung-repo/todo-lab-ai
+# Values for asia-northeast3-docker.pkg.dev/ssu-agent-vertex-12345/suntaechung-repo/todo-lab
 backend:
   serviceType: LoadBalancer
   servicePort: 80
   repository:
-    image: asia-northeast3-docker.pkg.dev/ssu-agent-vertex-12345/suntaechung-repo/todo-lab-ai
-    tag: prod
+    image: asia-northeast3-docker.pkg.dev/ssu-agent-vertex-12345/suntaechung-repo/todo-lab
+    tag: main
   replicas: 2
   nodeSelector: {}
   resources:
