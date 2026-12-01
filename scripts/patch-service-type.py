@@ -16,7 +16,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 
 CHART = Path(sys.argv[1] if len(sys.argv) > 1 else
-             "charts/getting-started-todo-app-fastapi-claude.local_kind")
+             "charts/getting-started-todo-app-fastapi.local_kind")
 
 SERVICE = CHART / "templates" / "backend" / "service.yaml"
 BACKEND_CM = CHART / "templates" / "backend" / "configmap.yaml"

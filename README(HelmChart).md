@@ -111,16 +111,16 @@ docker compose down
 
 | 환경 (Environment) | 소스 Compose 파일 | 생성된 Helm Chart 폴더 | 대상 클러스터 및 이미지 | 배포 가이드 |
 |---|---|---|---|---|
-| **로컬 KIND (Local)** | `compose-prod-build.yml` | `charts/getting-started-todo-app-fastapi-claude.local_kind` | 로컬 KIND (`todo-lab-ai:prod`) | 본 문서 4절 · [차트 README](charts/getting-started-todo-app-fastapi-claude.local_kind/README.md) |
-| **GitHub Packages (GHCR)** | `compose-prod-GitHub.yml` | `charts/getting-started-todo-app-fastapi-claude.github_kind` | KIND / 원격 GHCR (`ghcr.io/...`) | 본 문서 7절 · [차트 README](charts/getting-started-todo-app-fastapi-claude.github_kind/README.md) |
-| **GCP Artifact Registry / GKE** | `compose-prod-GCPRegistry.yml` | `charts/getting-started-todo-app-fastapi-claude.gcp_gke` | GKE / GCP Artifact Registry (`asia-northeast3-docker.pkg.dev/...`) | 본 문서 8절 · [차트 README](charts/getting-started-todo-app-fastapi-claude.gcp_gke/README.md) |
+| **로컬 KIND (Local)** | `compose-prod-build.yml` | `charts/getting-started-todo-app-fastapi.local_kind` | 로컬 KIND (`todo-lab-ai:prod`) | 본 문서 4절 · [차트 README](charts/getting-started-todo-app-fastapi.local_kind/README.md) |
+| **GitHub Packages (GHCR)** | `compose-prod-GitHub.yml` | `charts/getting-started-todo-app-fastapi.github_kind` | KIND / 원격 GHCR (`ghcr.io/...`) | 본 문서 7절 · [차트 README](charts/getting-started-todo-app-fastapi.github_kind/README.md) |
+| **GCP Artifact Registry / GKE** | `compose-prod-GCPRegistry.yml` | `charts/getting-started-todo-app-fastapi.gcp_gke` | GKE / GCP Artifact Registry (`asia-northeast3-docker.pkg.dev/...`) | 본 문서 8절 · [차트 README](charts/getting-started-todo-app-fastapi.gcp_gke/README.md) |
 
 ```text
 +------------------------------------+        katenary convert        +-----------------------------------------------+
 |  환경별 Docker Compose 파일        |  ===========================>  |  charts/                                      |
-|  - compose-prod-build.yml (로컬)   |                                |  ├── getting-started-todo-app-fastapi-claude.local_kind      |
-|  - compose-prod-GitHub.yml (GHCR)  |                                |  ├── getting-started-todo-app-fastapi-claude.github_kind     |
-|  - compose-prod-GCPRegistry.yml    |                                |  └── getting-started-todo-app-fastapi-claude.gcp_gke         |
+|  - compose-prod-build.yml (로컬)   |                                |  ├── getting-started-todo-app-fastapi.local_kind      |
+|  - compose-prod-GitHub.yml (GHCR)  |                                |  ├── getting-started-todo-app-fastapi.github_kind     |
+|  - compose-prod-GCPRegistry.yml    |                                |  └── getting-started-todo-app-fastapi.gcp_gke         |
 +------------------------------------+                                +-----------------------------------------------+
                                                                               ||
                                                                               || helm install / upgrade
@@ -266,7 +266,7 @@ python scripts/generate-chart.py local_kind
 
 #### 생성되는 차트 디렉터리 구조:
 ```text
-charts/getting-started-todo-app-fastapi-claude.local_kind/
+charts/getting-started-todo-app-fastapi.local_kind/
 ├── Chart.yaml              # 차트 메타데이터 (이름, 버전, appVersion)
 ├── README.md               # Katenary가 생성한 차트 안내 문서
 ├── values.yaml             # 서비스별 기본 구성 값 (레플리카, 이미지 등)
@@ -297,13 +297,13 @@ charts/getting-started-todo-app-fastapi-claude.local_kind/
 
 ```bash
 # 1. 로컬 KIND 환경 차트 검증
-helm lint charts/getting-started-todo-app-fastapi-claude.local_kind
+helm lint charts/getting-started-todo-app-fastapi.local_kind
 
 # 2. GitHub Packages (GHCR) 원격 이미지 차트 검증
-helm lint charts/getting-started-todo-app-fastapi-claude.github_kind
+helm lint charts/getting-started-todo-app-fastapi.github_kind
 
 # 3. GCP Artifact Registry / GKE 차트 검증
-helm lint charts/getting-started-todo-app-fastapi-claude.gcp_gke
+helm lint charts/getting-started-todo-app-fastapi.gcp_gke
 
 # 4. 전체 환경 차트 일괄 검증 (PowerShell)
 Get-ChildItem -Directory charts | ForEach-Object { helm lint $_.FullName }
@@ -314,13 +314,13 @@ Get-ChildItem -Directory charts | ForEach-Object { helm lint $_.FullName }
 정상적으로 검증을 통과하면 다음과 같이 `0 chart(s) failed` 메시지가 출력됩니다:
 
 ```text
-==> Linting charts/getting-started-todo-app-fastapi-claude.local_kind
+==> Linting charts/getting-started-todo-app-fastapi.local_kind
 1 chart(s) linted, 0 chart(s) failed
 
-==> Linting charts/getting-started-todo-app-fastapi-claude.github_kind
+==> Linting charts/getting-started-todo-app-fastapi.github_kind
 1 chart(s) linted, 0 chart(s) failed
 
-==> Linting charts/getting-started-todo-app-fastapi-claude.gcp_gke
+==> Linting charts/getting-started-todo-app-fastapi.gcp_gke
 1 chart(s) linted, 0 chart(s) failed
 ```
 
@@ -335,7 +335,7 @@ Get-ChildItem -Directory charts | ForEach-Object { helm lint $_.FullName }
 실제 쿠버네티스 리소스로 렌더링되는 최종 YAML 매니페스트를 로컬에서 즉시 확인합니다:
 
 ```bash
-helm template todo-app charts/getting-started-todo-app-fastapi-claude.local_kind
+helm template todo-app charts/getting-started-todo-app-fastapi.local_kind
 ```
 
 #### 3) 클러스터 가상 배포 시뮬레이션 (Dry-Run)
@@ -343,7 +343,7 @@ helm template todo-app charts/getting-started-todo-app-fastapi-claude.local_kind
 쿠버네티스 API 서버에 실제로 리소스를 생성하지 않고, 배포가 유효하게 수락되는지 서버 측 가상 시뮬레이션을 수행합니다:
 
 ```bash
-helm install todo-app charts/getting-started-todo-app-fastapi-claude.local_kind --dry-run=server
+helm install todo-app charts/getting-started-todo-app-fastapi.local_kind --dry-run=server
 ```
 
 ---
@@ -376,7 +376,7 @@ kubectl get nodes
 
    - **방법 A. 기본 설정값으로 즉시 배포**:
      ```bash
-     helm install todo-app charts/getting-started-todo-app-fastapi-claude.local_kind
+     helm install todo-app charts/getting-started-todo-app-fastapi.local_kind
      ```
 
    - **방법 B. 설정값 추출 후 사용자 정의 배포 (`my-local_kind-values.yaml`)**:
@@ -385,10 +385,10 @@ kubectl get nodes
      1. **설정값(`values.yaml`) 추출**:
         ```bash
         # Bash / Git Bash
-        helm show values charts/getting-started-todo-app-fastapi-claude.local_kind > my-local_kind-values.yaml
+        helm show values charts/getting-started-todo-app-fastapi.local_kind > my-local_kind-values.yaml
 
         # PowerShell
-        helm show values charts/getting-started-todo-app-fastapi-claude.local_kind | Out-File -Encoding utf8 my-local_kind-values.yaml
+        helm show values charts/getting-started-todo-app-fastapi.local_kind | Out-File -Encoding utf8 my-local_kind-values.yaml
         ```
         *(참고: 이미 클러스터에 배포된 릴리스에서 전체 계산된 값을 추출할 때는 `helm get values todo-app --all > my-local_kind-values.yaml` 사용 가능)*
 
@@ -397,9 +397,9 @@ kubectl get nodes
 
      3. **추출/수정한 설정값 파일(`-f`)을 적용하여 배포**:
         ```bash
-        helm install todo-app charts/getting-started-todo-app-fastapi-claude.local_kind -f my-local_kind-values.yaml
+        helm install todo-app charts/getting-started-todo-app-fastapi.local_kind -f my-local_kind-values.yaml
         ```
-        *(기존 릴리스가 이미 설치되어 있는 경우: `helm upgrade todo-app charts/getting-started-todo-app-fastapi-claude.local_kind -f my-local_kind-values.yaml`)*
+        *(기존 릴리스가 이미 설치되어 있는 경우: `helm upgrade todo-app charts/getting-started-todo-app-fastapi.local_kind -f my-local_kind-values.yaml`)*
 
 3. **배포 상태 확인**:
    ```bash
@@ -413,7 +413,7 @@ kubectl get nodes
 
 4. **[심화] Service LoadBalancer 지원을 위한 차트 수정 방법**:
 
-   Katenary v3는 Compose 파일을 변환할 때 기본적으로 `spec.type` 필드를 명시하지 않아 쿠버네티스 기본값인 **`ClusterIP`** 서비스로 생성됩니다. 백엔드 서비스를 `LoadBalancer` (또는 `NodePort`) 타입으로 동적 전환할 수 있도록 지원하려면 `charts/getting-started-todo-app-fastapi-claude.local_kind`의 **다음 2개 파일**을 수정해야 합니다 (본 프로젝트의 3개 차트에는 이미 적용되어 있습니다):
+   Katenary v3는 Compose 파일을 변환할 때 기본적으로 `spec.type` 필드를 명시하지 않아 쿠버네티스 기본값인 **`ClusterIP`** 서비스로 생성됩니다. 백엔드 서비스를 `LoadBalancer` (또는 `NodePort`) 타입으로 동적 전환할 수 있도록 지원하려면 `charts/getting-started-todo-app-fastapi.local_kind`의 **다음 2개 파일**을 수정해야 합니다 (본 프로젝트의 3개 차트에는 이미 적용되어 있습니다):
 
    ##### ① `templates/backend/service.yaml` 수정
    `spec:` 블록 바로 아래에 `type:` 및 표준 HTTP 80번 포트(`targetPort: 3000` 매핑)를 추가합니다:
@@ -426,7 +426,7 @@ kubectl get nodes
        protocol: TCP
        targetPort: 3000
      selector:
-       {{- include "getting-started-todo-app-fastapi-claude.selectorLabels" . | nindent 4 }}
+       {{- include "getting-started-todo-app-fastapi.selectorLabels" . | nindent 4 }}
        katenary.v3/component: backend
    ```
 
@@ -446,7 +446,7 @@ kubectl get nodes
    > **서비스 타입 패치 자동화 스크립트**:
    > Katenary로 차트를 새로 생성할 때마다(`katenary convert -f`) 위 두 파일을 수동으로 편집하지 않고 자동으로 패치할 수 있도록 본 프로젝트는 전용 파이썬 스크립트를 제공합니다:
    > ```bash
-   > python scripts/patch-service-type.py charts/getting-started-todo-app-fastapi-claude.local_kind
+   > python scripts/patch-service-type.py charts/getting-started-todo-app-fastapi.local_kind
    > ```
    > *(참고: `scripts/generate-chart.py`를 사용하면 변환 직후 이 패치가 자동으로 수행됩니다. `katenary.ps1`의 변환·패치는 프로젝트 루트에 `compose.yaml`이 없을 때만 동작합니다.)*
 
@@ -476,10 +476,10 @@ kubectl get nodes
      프로젝트에 이미 준비된 `lb-values.yaml` 파일(내용: `backend.serviceType: LoadBalancer`, `backend.servicePort: 80`)을 사용하여 적용합니다:
      ```bash
      # 방법 1. lb-values.yaml 오버라이드를 적용하여 업그레이드 (권장)
-     helm upgrade todo-app charts/getting-started-todo-app-fastapi-claude.local_kind -f lb-values.yaml
+     helm upgrade todo-app charts/getting-started-todo-app-fastapi.local_kind -f lb-values.yaml
 
      # 방법 2. --set 플래그로 인라인 지정하여 배포/업그레이드
-     helm upgrade todo-app charts/getting-started-todo-app-fastapi-claude.local_kind --set backend.serviceType=LoadBalancer
+     helm upgrade todo-app charts/getting-started-todo-app-fastapi.local_kind --set backend.serviceType=LoadBalancer
 
      # 방법 3. 이미 배포된 서비스의 타입을 kubectl patch로 즉시 변경
      kubectl patch svc todo-app-getting-started-todo-app-backend -p '{"spec": {"type": "LoadBalancer"}}'
@@ -530,7 +530,7 @@ kubectl port-forward svc/todo-app-getting-started-todo-app-backend 8080:80
 1. **서비스 타입 확인 (기본값이 LoadBalancer이므로 ClusterIP로 바꾼 경우에만 필요)**:
    ```bash
    # lb-values.yaml 적용 배포 (기본 포트 80 자동 적용)
-   helm upgrade todo-app charts/getting-started-todo-app-fastapi-claude.local_kind -f lb-values.yaml
+   helm upgrade todo-app charts/getting-started-todo-app-fastapi.local_kind -f lb-values.yaml
 
    # 또는 kubectl patch로 즉시 변경
    kubectl patch svc todo-app-getting-started-todo-app-backend -p '{"spec": {"type": "LoadBalancer"}}'
@@ -547,7 +547,7 @@ kubectl port-forward svc/todo-app-getting-started-todo-app-backend 8080:80
 
 - **설정 변경 후 차트 업그레이드**:
   ```bash
-  helm upgrade todo-app charts/getting-started-todo-app-fastapi-claude.local_kind
+  helm upgrade todo-app charts/getting-started-todo-app-fastapi.local_kind
   ```
 
 - **배포 릴리스 삭제 (Uninstall)**:
@@ -625,7 +625,7 @@ Katenary를 실행하여 Helm Chart를 생성(또는 갱신)합니다:
 
 ```powershell
 # (선택) 기존 차트 폴더 백업
-Copy-Item -Recurse charts/getting-started-todo-app-fastapi-claude.github_kind charts/getting-started-todo-app-fastapi-claude.github_kind.bak
+Copy-Item -Recurse charts/getting-started-todo-app-fastapi.github_kind charts/getting-started-todo-app-fastapi.github_kind.bak
 
 # 차트 변환 실행 (기존 차트 덮어쓰기 + 서비스 패치)
 python scripts/generate-chart.py github_kind
@@ -642,7 +642,7 @@ python scripts/generate-chart.py github_kind
 
 차트의 기본 서비스 타입이 **`LoadBalancer`** 로 설정되고 표준 HTTP 포트인 **`80`** 번 포트로 매핑되도록 구성되었습니다:
 
-- **`charts/getting-started-todo-app-fastapi-claude.github_kind/values.yaml`**:
+- **`charts/getting-started-todo-app-fastapi.github_kind/values.yaml`**:
   ```yaml
   backend:
     serviceType: LoadBalancer   # 기본값 LoadBalancer (클라우드/KIND 로드밸런서 지원)
@@ -653,7 +653,7 @@ python scripts/generate-chart.py github_kind
     replicas: 1
     imagePullPolicy: IfNotPresent
   ```
-- **`charts/getting-started-todo-app-fastapi-claude.github_kind/templates/backend/service.yaml`**:
+- **`charts/getting-started-todo-app-fastapi.github_kind/templates/backend/service.yaml`**:
   ```yaml
   spec:
     type: {{ .Values.backend.serviceType | default "LoadBalancer" }}
@@ -663,10 +663,10 @@ python scripts/generate-chart.py github_kind
       protocol: TCP
       targetPort: 3000
     selector:
-      {{- include "getting-started-todo-app-fastapi-claude.selectorLabels" . | nindent 4 }}
+      {{- include "getting-started-todo-app-fastapi.selectorLabels" . | nindent 4 }}
       katenary.v3/component: backend
   ```
-- **`charts/getting-started-todo-app-fastapi-claude.github_kind/templates/backend/deployment.yaml`**:
+- **`charts/getting-started-todo-app-fastapi.github_kind/templates/backend/deployment.yaml`**:
   ```yaml
   containers:
   - name: backend
@@ -683,19 +683,19 @@ python scripts/generate-chart.py github_kind
 
 ```bash
 # 1. GHCR 차트 Lint 정적 문법 검증 (0 chart(s) failed 확인)
-helm lint charts/getting-started-todo-app-fastapi-claude.github_kind
+helm lint charts/getting-started-todo-app-fastapi.github_kind
 
 # 2. 설정값(values.yaml) 파일 추출
 # (Bash / Git Bash)
-helm show values charts/getting-started-todo-app-fastapi-claude.github_kind > my-github_kind-values.yaml
+helm show values charts/getting-started-todo-app-fastapi.github_kind > my-github_kind-values.yaml
 
 # (PowerShell)
-helm show values charts/getting-started-todo-app-fastapi-claude.github_kind | Out-File -Encoding utf8 my-github_kind-values.yaml
+helm show values charts/getting-started-todo-app-fastapi.github_kind | Out-File -Encoding utf8 my-github_kind-values.yaml
 
 # 3. 추출한 설정값 파일(-f)을 적용하여 배포
-helm install todo-app charts/getting-started-todo-app-fastapi-claude.github_kind -f my-github_kind-values.yaml
+helm install todo-app charts/getting-started-todo-app-fastapi.github_kind -f my-github_kind-values.yaml
 ```
-*(기존 릴리스가 이미 설치되어 있는 경우: `helm upgrade todo-app charts/getting-started-todo-app-fastapi-claude.github_kind -f my-github_kind-values.yaml`)*
+*(기존 릴리스가 이미 설치되어 있는 경우: `helm upgrade todo-app charts/getting-started-todo-app-fastapi.github_kind -f my-github_kind-values.yaml`)*
 
 ---
 
@@ -733,7 +733,7 @@ GitHub Packages(GHCR)는 최초 생성 시 기본값이 **Private(비공개)** �
      ```
   3. Helm 차트에 Secret을 주입하여 업그레이드:
      ```bash
-     helm upgrade todo-app charts/getting-started-todo-app-fastapi-claude.github_kind --set "pullSecrets[0].name=ghcr-secret"
+     helm upgrade todo-app charts/getting-started-todo-app-fastapi.github_kind --set "pullSecrets[0].name=ghcr-secret"
      ```
 
 * **해결 방법 C: 로컬 빌드 이미지를 태깅하여 KIND 노드로 직접 로드 (오프라인/로컬 테스트)**
@@ -832,13 +832,13 @@ services:
 
 ```powershell
 # (선택) 이전 차트 백업
-Copy-Item -Recurse charts/getting-started-todo-app-fastapi-claude.gcp_gke charts/getting-started-todo-app-fastapi-claude.gcp_gke.bak
+Copy-Item -Recurse charts/getting-started-todo-app-fastapi.gcp_gke charts/getting-started-todo-app-fastapi.gcp_gke.bak
 
 # 차트 변환 실행 (기존 차트 덮어쓰기 + 서비스 패치)
 python scripts/generate-chart.py gcp_gke
 ```
 
-* **생성된 `charts/getting-started-todo-app-fastapi-claude.gcp_gke/values.yaml` 및 `service.yaml` 확인**:
+* **생성된 `charts/getting-started-todo-app-fastapi.gcp_gke/values.yaml` 및 `service.yaml` 확인**:
   ```yaml
   backend:
     serviceType: LoadBalancer   # 기본값 LoadBalancer (GCP 클라우드 로드밸런서 및 KIND 로드밸런서 지원)
@@ -919,24 +919,24 @@ GCP Artifact Registry의 IAM 권한에서 **`allUsers`** 에게 **`Artifact Regi
 
 ```bash
 # 0. GKE 차트 Lint 정적 문법 검증 (0 chart(s) failed 확인)
-helm lint charts/getting-started-todo-app-fastapi-claude.gcp_gke
+helm lint charts/getting-started-todo-app-fastapi.gcp_gke
 
 # 1. 설정값(values.yaml) 파일 추출
 # (Bash / Git Bash)
-helm show values charts/getting-started-todo-app-fastapi-claude.gcp_gke > my-gcp_gke-values.yaml
+helm show values charts/getting-started-todo-app-fastapi.gcp_gke > my-gcp_gke-values.yaml
 
 # (PowerShell)
-helm show values charts/getting-started-todo-app-fastapi-claude.gcp_gke | Out-File -Encoding utf8 my-gcp_gke-values.yaml
+helm show values charts/getting-started-todo-app-fastapi.gcp_gke | Out-File -Encoding utf8 my-gcp_gke-values.yaml
 
 # 2. 추출한 설정값 파일(-f)을 적용하여 설치 (Install)
 # 2-A. Public 저장소이거나 KIND 노드에 이미지가 로드된 경우 (Secret 불필요):
-helm install todo-app charts/getting-started-todo-app-fastapi-claude.gcp_gke -f my-gcp_gke-values.yaml
+helm install todo-app charts/getting-started-todo-app-fastapi.gcp_gke -f my-gcp_gke-values.yaml
 
 # 2-B. Private 저장소인 경우 (Secret 함께 주입):
-helm install todo-app charts/getting-started-todo-app-fastapi-claude.gcp_gke -f my-gcp_gke-values.yaml --set "pullSecrets[0].name=gcp-ar-secret"
+helm install todo-app charts/getting-started-todo-app-fastapi.gcp_gke -f my-gcp_gke-values.yaml --set "pullSecrets[0].name=gcp-ar-secret"
 ```
 
-*(기존 릴리스가 이미 설치되어 있는 경우: `helm upgrade todo-app charts/getting-started-todo-app-fastapi-claude.gcp_gke -f my-gcp_gke-values.yaml`)*
+*(기존 릴리스가 이미 설치되어 있는 경우: `helm upgrade todo-app charts/getting-started-todo-app-fastapi.gcp_gke -f my-gcp_gke-values.yaml`)*
 
 ---
 

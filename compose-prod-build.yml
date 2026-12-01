@@ -67,7 +67,7 @@ services:
   #   image: todo-backend:prod
   ###################################################
   backend:
-    image: todo-backend:prod
+    image: todo-lab:main
     build:
       context: ./
       target: final

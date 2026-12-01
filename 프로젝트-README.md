@@ -35,9 +35,9 @@ Compose 파일, 최적화된 다단계(Multi-stage) Dockerfile, CI/CD, Kubernete
   - **KIND 로컬 클러스터**: 워커 2대 구성, NodePort(30080) 포트포워딩, `cloud-provider-kind` 로드밸런서 지원.
   - **Google Cloud GKE**: 정식 GCP VPC 및 노드 풀 배포, L4 `LoadBalancer` (외부 IP `34.47.121.94`) 및 L7 `Ingress` (`136.82.137.12`, 도메인 `www.ssu-cloud-computing-gke.com`) 연동.
 - **Helm 3 차트 패키지 (3종)**:
-  - `charts/getting-started-todo-app-fastapi-claude.local_kind`: KIND 로컬 개발용
-  - `charts/getting-started-todo-app-fastapi-claude.github_kind`: GitHub Packages (GHCR) 연동용
-  - `charts/getting-started-todo-app-fastapi-claude.gcp_gke`: GCP Artifact Registry 연동용
+  - `charts/getting-started-todo-app-fastapi.local_kind`: KIND 로컬 개발용
+  - `charts/getting-started-todo-app-fastapi.github_kind`: GitHub Packages (GHCR) 연동용
+  - `charts/getting-started-todo-app-fastapi.gcp_gke`: GCP Artifact Registry 연동용
 - **자동화 스크립트 체계 (`scripts/`)**: Katenary 기반의 Helm 차트 생성(`generate-chart.py`), 서비스 타입 패치(`patch-service-type.py`), 배포 매니페스트 동기화(`sync_charts.py`) 파이프라인 완비.
 - **멀티 레지스트리 지원**: Local Docker 데몬, GitHub Container Registry (GHCR), GCP Artifact Registry 대응.
 
