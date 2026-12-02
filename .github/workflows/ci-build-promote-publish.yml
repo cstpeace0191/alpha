@@ -51,7 +51,9 @@ concurrency:
 env:
   # 태그(:xxx) 없이 이름만. todo-lab-config 의 overlays/*/kustomization.yaml images[].name 과 정확히 같아야 한다
   IMAGE: ghcr.io/cstpeace0191/todo-lab
-  CONFIG_REPO: cstpeace0191/todo-lab-config
+  #CONFIG_REPO: cstpeace0191/todo-lab-config_kustomize
+  CONFIG_REPO: cstpeace0191/todo-lab-config_helm
+  
   # GCP Artifact Registry (publish 에서 ghcr 와 같은 이미지를 추가로 push). 승격 대상은 위 IMAGE(ghcr) 그대로
   GAR_REGISTRY: asia-northeast3-docker.pkg.dev
   GAR_IMAGE: asia-northeast3-docker.pkg.dev/ssu-agent-vertex-12345/suntaechung-repo/todo-lab
@@ -311,4 +313,4 @@ jobs:
           if [ -n "$PR_URL" ]; then echo "열린 승격 PR 이 이미 있어 브랜치만 갱신했습니다: $PR_URL"; exit 0; fi
           gh pr create --repo "$CONFIG_REPO" --base main --head "$BRANCH" \
             --title "promote(${TARGET_ENV}): todo-app ${SHORT}" \
-            --body "Source: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${IMAGE_TAG} · 머지하면 Argo CD 가 todo-${TARGET_ENV} 에 동기화, 롤백은 이 PR 의 머지 커밋 revert"
+            --body "Source: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${IMAGE_TAG} · 머지 후 todo-${TARGET_ENV} 를 Sync 하면 Argo CD 가 동기화하고, PostSync Hook 이 이전 단계 앱(stg 는 dev, prod 는 dev · stg)을 삭제합니다. 롤백은 이 PR 의 머지 커밋 revert"
