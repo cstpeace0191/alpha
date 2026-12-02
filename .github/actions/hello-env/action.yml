@@ -1,0 +1,24 @@
+# 출처: https://docs.github.com/en/actions/tutorials/create-actions/create-a-composite-action
+# .github/actions/hello-env/action.yml   ← 이 파일 (정의)
+# .github/workflows/local-action-demo.yml ← 호출
+
+name: "Hello Env"
+description: "환경 이름과 커밋 정보를 출력"
+inputs:
+  env_name:
+    description: "대상 환경 이름"
+    default: "dev"
+outputs:
+  summary:
+    description: "생성된 요약 문자열"
+    value: ${{ steps.make_msg.outputs.summary }}
+runs:
+  using: "composite"
+  steps:
+    - id: make_msg
+      shell: bash                  # composite 의 run step 은 shell 필수
+      env:
+        ENV_NAME: ${{ inputs.env_name }}   # 입력은 env 로 전달 (스크립트 인젝션 방지)
+      run: |
+        msg="$ENV_NAME @ $GITHUB_SHA"
+        echo "summary=$msg" >> "$GITHUB_OUTPUT"

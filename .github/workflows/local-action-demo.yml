@@ -1,0 +1,31 @@
+# 출처: https://docs.github.com/en/actions/tutorials/create-actions/create-a-composite-action
+# 로컬 액션(.github/actions/hello-env) 호출 예제
+#   - 슬라이드의 ci.yml 과 같은 내용. 기존 CI(ci-build-promote-publish.yml)와 겹치지 않도록
+#     파일 이름을 바꾸고, 액션·이 파일이 바뀐 push 와 수동 실행에서만 돌게 했습니다.
+name: CI with Local Action
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/actions/hello-env/**"
+      - ".github/workflows/local-action-demo.yml"
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository        # ① 반드시 먼저
+        uses: actions/checkout@v4
+
+      - name: Run local action           # ② 로컬 경로로 호출 ($GITHUB_WORKSPACE 기준)
+        id: local_step
+        uses: ./.github/actions/hello-env
+        with:
+          env_name: "staging"
+
+      - name: Use action output          # ③ 출력 사용
+        shell: bash
+        env:
+          SUMMARY: ${{ steps.local_step.outputs.summary }}
+        run: 'echo "반환된 요약: $SUMMARY"'   # ": " 가 있으면 따옴표
