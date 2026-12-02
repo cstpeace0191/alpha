@@ -36,15 +36,28 @@
 | 저장소 | 담는 것 | 누가 바꾸나 |
 |---|---|---|
 | App 저장소 (`todo-lab9`) | 소스 코드 · Dockerfile · 이 워크플로 | 개발자 PR |
-| Config 저장소 (`todo-lab-config`) | 쿠버네티스 매니페스트 — "각 환경에 **어떤 이미지 태그**를 띄울지" | **승격 PR** |
+| Config 저장소 (`todo-lab-config_kustomize` 또는 `todo-lab-config_helm`) | 쿠버네티스 매니페스트 — "각 환경에 **어떤 이미지 태그**를 띄울지" (둘 중 하나를 `env.CONFIG_REPO` 로 선택, 9절) | **승격 PR** |
 
-승격은 Config 저장소의 `overlays/<env>/kustomization.yaml` 에서 **`newTag` 한 줄을 바꾸는 PR** 입니다.
+승격은 Config 저장소에서 **이미지 태그 한 줄을 바꾸는 PR** 입니다. 저장소 종류에 따라 바뀌는 파일이 다릅니다.
+
+| Config 저장소 | 바뀌는 파일 | 바뀌는 줄 |
+|---|---|---|
+| `todo-lab-config_kustomize` | `overlays/<env>/kustomization.yaml` | `images[].newTag` |
+| `todo-lab-config_helm` | `envs/<env>/values.yaml` | `image.tag` |
 
 ```diff
+ # Kustomize — overlays/<env>/kustomization.yaml
  images:
    - name: ghcr.io/cstpeace0191/todo-lab
 -    newTag: 1b7e0d4c…          # 이전 이미지
 +    newTag: 3f2a9c1e…          # 승격할 이미지 (커밋 SHA)
+```
+
+```diff
+ # Helm — envs/<env>/values.yaml
+ image:
+-  tag: "1b7e0d4c…"             # 이전 이미지
++  tag: "3f2a9c1e…"             # 승격할 이미지 (커밋 SHA)
 ```
 
 이 PR 이 **머지**되면 클러스터 안의 **Argo CD** 가 Config 저장소의 변경을 감지(Pull)해서 해당 환경을 새 이미지로 동기화합니다. 워크플로는 클러스터에 접속하지 않습니다 — 클러스터 자격 증명이 GitHub 에 없습니다.
@@ -145,10 +158,13 @@ concurrency:
 ```yaml
 env:
   IMAGE: ghcr.io/cstpeace0191/todo-lab
-  CONFIG_REPO: cstpeace0191/todo-lab-config
+  #CONFIG_REPO: cstpeace0191/todo-lab-config_kustomize
+  CONFIG_REPO: cstpeace0191/todo-lab-config_helm
 ```
-- `IMAGE`: **태그 없이 이름만** 씁니다 (`:main`, `:prod` 를 붙이면 `…:main:<SHA>` 같은 잘못된 이름이 됨). Config 저장소의 `base/deployment.yaml` 이미지와 `overlays/*/kustomization.yaml`의 `images[].name`과 **정확히 같아야** 합니다.
-- `CONFIG_REPO`: 승격 PR 을 올릴 Config 저장소.
+- `IMAGE`: **태그 없이 이름만** 씁니다 (`:main`, `:prod` 를 붙이면 `…:main:<SHA>` 같은 잘못된 이름이 됨). Config 저장소의 이미지 이름과 **정확히 같아야** 합니다.
+  - Kustomize: `base/deployment.yaml` 이미지와 `overlays/*/kustomization.yaml` 의 `images[].name`
+  - Helm: `charts/todo-app/values.yaml` 의 `image.repository`
+- `CONFIG_REPO`: 승격 PR 을 올릴 Config 저장소. **하나만 활성화**하고, 구조(Kustomize · Helm)는 promote 가 자동으로 판별합니다 (9절).
 - 실습 시 `cstpeace0191`을 **자신의 GitHub 계정**으로 바꾸고, Config 저장소 쪽 이름도 함께 바꿉니다.
 
 ---
@@ -171,18 +187,23 @@ env:
   ```
   - `needs`로 묶인 job 은 앞 job 이 `skipped`면 기본적으로 같이 건너뜁니다. PR · push 에서는 check-inputs 가 `skipped`이므로 `!cancelled()`를 넣어 **그래도 실행**되게 합니다.
   - 기존 이미지 승격(`image_tag` 지정)일 때는 검사할 코드가 없으므로 건너뜁니다.
-- **매트릭스**: `python: ["3.13", "3.14"]` → job 2개가 병렬 실행. `fail-fast: false`로 한 버전이 실패해도 다른 버전을 끝까지 확인합니다.
+- **매트릭스**: `python: ["3.13", "3.14"]` → job 2개가 병렬 실행 (`Dockerfile` 은 3.14). `fail-fast: false`로 한 버전이 실패해도 다른 버전을 끝까지 확인합니다.
+- **실행 환경**: `ubuntu-latest`, 제한 시간 15분, 기본 작업 디렉터리 `backend/`.
 - **단계**
-  1. 체크아웃 (`persist-credentials: false`) · Python 설정 (`pip` 캐시)
+  1. 체크아웃 (`persist-credentials: false`) · Python 설정 (`pip` 캐시 키는 `backend/requirements.txt`)
   2. `pip install -r requirements.txt` — 테스트 · 린트 도구(pytest · pytest-cov · ruff)도 이 파일에 있어야 합니다.
-  3. **Lint** `ruff check . --output-format github` — 코드를 실행하지 않고 읽어서 문법 오류 · 미사용 import 등을 찾음. PR 화면 해당 줄에 주석 표시.
-  4. **Test** `pytest --cov … --cov-fail-under=80` — 테스트를 실제로 실행하고 커버리지가 80% 미만이면 실패. `set -o pipefail`로 `| tee` 뒤에서도 실패가 묻히지 않게 합니다.
+  3. **Lint** `ruff check . --output-format github` — 코드를 실행하지 않고 읽어서 문법 오류 · 미사용 import 등을 찾음. PR 화면 해당 줄에 주석 표시. 규칙 · 파일별 예외는 `backend/pyproject.toml` 의 `[tool.ruff]` 를 따릅니다.
+  4. **Test** `pytest --cov … --cov-fail-under=80` — 테스트를 실제로 실행하고 커버리지가 80% 미만이면 실패 (측정 범위는 `[tool.coverage.run]`, `postgres.py` 제외). `set -o pipefail`로 `| tee` 뒤에서 `pytest` 가 실패해도 종료 코드가 0 으로 묻히지 않게 합니다.
   5. **Job Summary** — `pytest.txt` 마지막 15줄. 앞 단계에서 실패해 파일이 없으면 안내 문구를 출력합니다.
   6. **커버리지 아티팩트** `coverage-3.13` · `coverage-3.14` — 파일이 없으면 조용히 건너뜀(`if-no-files-found: ignore`). 실제 원인(앞 단계 실패)을 가리는 2차 경고를 막습니다.
 
 ### 4.2 `client` — 프론트엔드 검사
 - **실행 조건**: backend 와 같습니다.
-- **단계**: Node 22 설정 (`npm` 캐시) → `npm ci --ignore-scripts`(lock 그대로 설치, 설치 스크립트 차단) → `lint` → `typecheck` → `build`.
+- **실행 환경**: `ubuntu-latest`, 제한 시간 10분, 기본 작업 디렉터리 `client/`.
+- **단계**
+  1. 체크아웃 · Node 22 설정 — `Dockerfile` 의 `node:22-slim` 과 맞춤. `npm` 캐시 키는 `client/package-lock.json`.
+  2. `npm ci --ignore-scripts` — lock 에 고정된 버전 그대로 설치하고, 패키지의 `postinstall` 같은 임의 스크립트 실행을 막아 공급망 공격을 줄입니다.
+  3. `npm run lint` (ESLint) → `npm run typecheck` (`tsc -b`) → `npm run build` (`tsc -b && vite build && node copy-build.js`, 결과는 `backend/src/static` 으로 복사).
 
 ### 4.3 `docker` — 이미지 빌드 (단 1회) + 스모크 테스트
 - **실행 조건**
@@ -226,13 +247,15 @@ env:
 - **단계**
   1. **Check image tag** — SHA 형식 재확인 (방어).
   2. **Config 저장소 체크아웃** — `CONFIG_REPO_TOKEN`으로 `config/` 폴더에. `persist-credentials: false`로 PAT 를 `.git/config`에 남기지 않습니다.
-  3. **newTag 수정**
-     - `overlays/<env>/kustomization.yaml` 에서 `images[].name == IMAGE` 인 항목이 **정확히 1개**인지 먼저 셉니다. 0개(이름 불일치) · 2개(중복)면 해당 파일에 오류를 표시하고 실패합니다.
-     - `yq`로 그 항목의 `newTag`**만** SHA 로 바꿉니다. 다른 줄 · 주석은 그대로라 PR diff 가 한 줄로 깔끔합니다.
+  3. **이미지 태그 수정** (`Update image tag`) — Config 저장소의 구조를 보고 자동 판별합니다 (9절).
+     - **Helm** (`envs/<env>/values.yaml` 이 있음): `charts/todo-app/values.yaml` 의 `image.repository` 가 `IMAGE` 와 같은지 먼저 확인한 뒤 `image.tag` 를 SHA 로 바꿉니다. 다르면 엉뚱한 이미지로 승격되므로 실패합니다.
+     - **Kustomize** (`overlays/<env>/kustomization.yaml` 이 있음): `images[].name == IMAGE` 인 항목이 **정확히 1개**인지 먼저 셉니다. 0개(이름 불일치) · 2개(중복)면 해당 파일에 오류를 표시하고 실패합니다. 이어서 그 항목의 `newTag` 를 SHA 로 바꿉니다.
+     - 둘 다 없으면 저장소를 잘못 가리킨 것이므로 실패합니다.
+     - `yq`로 **그 한 줄만** 바꿉니다. 다른 줄 · 주석은 그대로라 PR diff 가 한 줄로 깔끔합니다.
   4. **승격 PR 생성**
      - 바뀐 것이 없으면(이미 그 SHA) "이미 `<SHA>` 입니다" 출력 후 성공 종료 — 빈 PR 을 만들지 않습니다.
      - 브랜치 `promote/<env>-<SHA 7자리>` → 커밋(작성자 `github-actions[bot]`) → `gh auth setup-git`(이 step 의 토큰으로만 인증) → push → PR.
-     - 제목 `promote(dev): todo-app 3f2a9c1`, 본문에 원본 커밋 링크와 롤백 방법.
+     - 제목 `promote(dev): todo-app 3f2a9c1`, 본문에 원본 커밋 링크 · 머지 후 Sync 하면 PostSync Hook 이 이전 단계 앱을 삭제한다는 안내(9.4) · 롤백 방법.
 
 ---
 
@@ -240,8 +263,8 @@ env:
 
 ```bash
 # 1) 코드 PR 머지 → main push → 자동으로 dev 승격 PR 이 Config 저장소에 생김
-gh pr list -R cstpeace0191/todo-lab-config        # promote(dev): todo-app 3f2a9c1
-gh pr merge <번호> -R cstpeace0191/todo-lab-config --squash
+gh pr list -R cstpeace0191/todo-lab-config_helm        # promote(dev): todo-app 3f2a9c1  (Kustomize 면 _kustomize)
+gh pr merge <번호> -R cstpeace0191/todo-lab-config_helm --squash
 #    → Argo CD 가 todo-dev 동기화. dev 에서 동작 확인
 
 # 2) dev 에서 확인한 SHA 를 stg 로 승격 (빌드 없음)
@@ -255,17 +278,30 @@ gh workflow run ci-build-promote-publish.yml -f target_env=prod -f image_tag=3f2
 git revert <merge-commit> && git push
 ```
 
-dev · stg · prod 에 올라간 이미지가 모두 **같은 SHA** 인지 Config 저장소의 `overlays/*/kustomization.yaml` 에서 확인할 수 있습니다.
+dev · stg · prod 에 올라간 이미지가 모두 **같은 SHA** 인지 Config 저장소의 `overlays/*/kustomization.yaml`(Kustomize) 또는 `envs/*/values.yaml`(Helm)에서 확인할 수 있습니다.
+
+> Config 저장소에 PostSync Hook 이 설정돼 있으면, stg 를 Sync 하는 순간 `todo-dev` 가, prod 를 Sync 하는 순간 `todo-dev` · `todo-stg` 가 삭제됩니다 (9.4). 그래서 "세 환경이 동시에 떠 있는" 상태는 승격 직전까지만 유지됩니다.
 
 ---
 
 ## 6. 처음 적용할 때 체크리스트
 
 - [ ] **`ci.yml` · `build-and-promote.yml` 삭제** — 같이 두면 같은 push 에 워크플로가 중복 실행됩니다.
-- [ ] 브랜치 보호 필수 검사 `backend (3.13)` · `backend (3.14)` · `client` · `docker` — job 이름이 `ci.yml`과 같으므로 그대로 유지됩니다.
-- [ ] Secret `CONFIG_REPO_TOKEN` 등록 (대상 `todo-lab-config`, Contents · Pull requests = Read and write).
-- [ ] Config 저장소의 이미지 이름이 `env.IMAGE`와 같음 — `base/deployment.yaml` · `overlays/{dev,stg,prod}/kustomization.yaml`.
+- [ ] 브랜치 보호 필수 검사 등록 — 아래 6.1. job 이름이 `ci.yml` 과 같으므로 기존 규칙이 그대로 유지됩니다.
+- [ ] Secret `CONFIG_REPO_TOKEN` 등록 (대상은 `env.CONFIG_REPO` 의 저장소, Contents · Pull requests = Read and write). **저장소를 `_helm` ↔ `_kustomize` 로 바꾸면 PAT 의 대상 저장소 목록도 바꿔야 합니다** (9.5).
+- [ ] Config 저장소의 이미지 이름이 `env.IMAGE`와 같음 — Kustomize: `base/deployment.yaml` · `overlays/{dev,stg,prod}/kustomization.yaml`, Helm: `charts/todo-app/values.yaml` 의 `image.repository`.
 - [ ] 첫 publish 후 ghcr 패키지 `todo-lab`를 **Public** 으로 전환 (Package settings → Danger Zone → Change visibility). 웹 UI 에서만 가능합니다. 공개해야 클러스터가 imagePullSecret 없이 pull 할 수 있습니다.
+
+### 6.1 브랜치 보호(Branch Protection)와의 연동
+
+이 워크플로가 만드는 4개의 체크 이름을 `main` 브랜치 보호 규칙의 **필수 검사**(`required_status_checks.contexts`)로 등록합니다.
+
+- `backend (3.13)`
+- `backend (3.14)`
+- `client`
+- `docker`
+
+필수 검사가 이 4개이므로 **`paths` 필터를 쓰지 않는 이유**도 여기에 있습니다 (3절 `on`): 필터로 워크플로가 건너뛰어지면 필수 검사가 보고되지 않아 PR 이 영원히 대기합니다.
 
 ---
 
@@ -282,7 +318,9 @@ dev · stg · prod 에 올라간 이미지가 모두 **같은 SHA** 인지 Confi
 | `denied: permission_denied` (publish) | 패키지가 다른 저장소에 연결됨 · 권한 없음 | 패키지 설정 *Manage Actions access* 에 이 저장소를 Write 로 추가 |
 | 같은 SHA 로 promote 재실행 시 `git push` 거부 (구버전) | 이전 실행이 만든 `promote/<env>-<sha>` 브랜치가 남아 있음 | 현재 워크플로는 봇 브랜치를 `--force` 로 덮어쓰고, 열린 PR 이 있으면 새로 만들지 않고 그 PR 링크만 출력 |
 | `Repository not found` / `Bad credentials` (promote) | `CONFIG_REPO_TOKEN` 미등록 · 만료 · 대상 저장소 미포함 | PAT 재발급 후 Secret 갱신 |
-| `images[].name 이 '…' 인 항목이 정확히 1개여야` (promote) | `env.IMAGE`와 Config 저장소 이미지 이름 불일치 · 중복 | 두 이름을 똑같이 맞춤 |
+| `images[].name 이 '…' 인 항목이 정확히 1개여야` (promote, Kustomize) | `env.IMAGE`와 Config 저장소 이미지 이름 불일치 · 중복 | 두 이름을 똑같이 맞춤 |
+| `image.repository('…') 와 env.IMAGE('…') 가 다릅니다` (promote, Helm) | 차트 기본값의 `image.repository` 와 `env.IMAGE` 불일치 | `charts/todo-app/values.yaml` 과 `env.IMAGE` 를 똑같이 맞춤 |
+| `… 에 envs/<env>/values.yaml (Helm) 도 overlays/<env>/kustomization.yaml (Kustomize) 도 없습니다` (promote) | `CONFIG_REPO` 가 Config 저장소가 아닌 곳을 가리킴 · 오타 · 구조 변경 | `env.CONFIG_REPO` 확인 |
 | backend · client 는 성공인데 docker · publish · promote 가 `skipped`, 패키지 미게시 | job `if`가 생략되어 위쪽 `check-inputs`의 `skipped`가 전파됨 | docker · publish 에 `!cancelled() && needs.<job>.result == 'success'` 조건 명시 (현재 파일에 반영됨) |
 | `git push` 거부 (promote) | 같은 SHA · 환경으로 재실행해 `promote/<env>-<SHA>` 브랜치가 이미 존재 | 기존 PR 머지 · 닫고 브랜치 삭제 후 재실행 |
 | PR 없이 "이미 `<SHA>` 입니다" | 이미 그 SHA 로 승격되어 있음 | 정상 동작 |
@@ -299,6 +337,8 @@ gh run view <run-id> --log-failed
 ## 8. 실제 적용 과정 (todo-lab9 → todo-lab-config)
 
 이 워크플로를 `cstpeace0191/todo-lab9` 에 처음 적용하면서 진행한 순서와 결과입니다. 본인 계정으로 할 때는 `cstpeace0191`을 본인 ID 로 바꿉니다.
+
+> 이 절은 당시 저장소 이름(`todo-lab-config`) 기준의 **진행 기록**입니다. 이후 Config 저장소는 `todo-lab-config_kustomize` / `todo-lab-config_helm` 으로 나뉘었습니다 (9절).
 
 ### 8.1 Config 저장소 만들기
 
@@ -440,4 +480,86 @@ denied: permission_denied: write_package
 gh run list -R cstpeace0191/todo-lab9 --workflow ci-build-promote-publish.yml -L 3
 gh api user/packages/container/todo-lab --jq .visibility
 gh pr list -R cstpeace0191/todo-lab-config --state all
+```
+
+---
+
+## 9. Config 저장소 전환 (Kustomize ↔ Helm) 과 승격 단계 변경
+
+### 9.1 배경
+
+| 저장소 | 구조 | 이미지 태그 위치 | 공개 여부 |
+|---|---|---|---|
+| `cstpeace0191/todo-lab-config_kustomize` | `base/` + `overlays/<env>` | `overlays/<env>/kustomization.yaml` 의 `images[].newTag` | Public |
+| `cstpeace0191/todo-lab-config_helm` | `charts/todo-app` + `envs/<env>` | `envs/<env>/values.yaml` 의 `image.tag` | Public |
+
+- 기존 `todo-lab-config` 는 GitHub 에서 `todo-lab-config_kustomize` 로 이름이 바뀌었고, 옛 주소는 리다이렉트됩니다. 워크플로 · Argo CD 설정은 새 이름으로 고칩니다.
+- 두 저장소는 이미지 이름(`ghcr.io/cstpeace0191/todo-lab`)과 승격 방식(태그 한 줄 PR)이 같고, **태그가 들어 있는 파일만 다릅니다.**
+
+### 9.2 `CONFIG_REPO` 로 저장소 선택
+
+```yaml
+env:
+  #CONFIG_REPO: cstpeace0191/todo-lab-config_kustomize
+  CONFIG_REPO: cstpeace0191/todo-lab-config_helm
+```
+
+둘 중 **하나만** 활성화합니다. 바꿀 곳은 이 한 줄뿐이고, 승격 단계가 저장소 구조를 스스로 판별합니다.
+
+### 9.3 `Update image tag` 단계
+
+예전에는 이 단계가 Kustomize 전용(`overlays/<env>/kustomization.yaml` 고정)이라, `CONFIG_REPO` 를 helm 저장소로 바꾸면 **파일을 찾지 못해 promote 가 실패**했습니다. 지금은 아래처럼 판별합니다.
+
+| Config 저장소에 있는 파일 | 동작 | 사전 검사 |
+|---|---|---|
+| `envs/<env>/values.yaml` | `yq -i '.image.tag = strenv(IMAGE_TAG)'` | `charts/todo-app/values.yaml` 의 `image.repository` == `env.IMAGE` |
+| `overlays/<env>/kustomization.yaml` | `images[].newTag` 를 SHA 로 | `images[].name == IMAGE` 인 항목이 정확히 1개 |
+| 둘 다 없음 | 오류로 종료 | — |
+
+판별 순서는 Helm 파일 → Kustomize 파일 순입니다. 마지막에 바뀐 파일 내용을 `cat` 으로 출력해, 실행 로그에서 어떤 값이 들어갔는지 확인할 수 있습니다.
+
+### 9.4 승격 PR 본문과 "이전 단계 앱 정리" Hook
+
+승격 PR 본문에 다음 안내가 들어갑니다.
+
+> 머지 후 todo-`<env>` 를 Sync 하면 Argo CD 가 동기화하고, PostSync Hook 이 이전 단계 앱(stg 는 dev, prod 는 dev · stg)을 삭제합니다.
+
+이 동작은 이 워크플로가 아니라 **Config 저장소의 PostSync Hook** 이 합니다 (워크플로는 클러스터에 접근하지 않습니다).
+
+| Sync 하는 앱 | 성공(Healthy) 후 삭제되는 앱 |
+|---|---|
+| `todo-dev` | 없음 |
+| `todo-stg` | `todo-dev` |
+| `todo-prod` | `todo-dev`, `todo-stg` (살아 있는 것만) |
+
+- 새 환경이 Healthy 가 된 **뒤에만** 지우므로, prod 가 뜨기 전에 stg 가 사라지는 공백이 없습니다.
+- dev 승격은 지울 이전 단계가 없으므로 아무것도 삭제하지 않습니다. 그래서 stg 승격 뒤 dev 가 지워져도 다음 main push 의 dev 승격 PR 이 계속 생깁니다. 다만 삭제된 앱을 다시 띄우려면 클러스터의 ApplicationSet 을 복원(`kubectl apply -f argocd/applicationset.yaml`)해야 합니다.
+- 자세한 구조 · 권한 · 적용 순서 · 주의점은 각 저장소 문서를 봅니다: Kustomize → `todo-lab-config_kustomize.md` 9절, Helm → `todo-lab-config_helm.md` 5절.
+
+### 9.5 저장소를 바꿀 때 확인할 것
+
+| 항목 | 내용 |
+|---|---|
+| **`CONFIG_REPO_TOKEN` 의 대상 저장소** | Fine-grained PAT 는 저장소를 **직접 선택**합니다 (Only select repositories). 저장소 이름을 바꿔도 연결은 유지되지만, 다른 저장소(`_kustomize` ↔ `_helm`)로 바꾸면 PAT 설정에 그 저장소를 추가해야 합니다. 빠지면 promote 의 체크아웃이 `Repository not found` 로 실패합니다. |
+| **이미지 이름** | `env.IMAGE` 와 Config 저장소의 이미지 이름(Kustomize `images[].name` / Helm `image.repository`)이 같아야 합니다. 9.3 의 사전 검사가 불일치를 잡아 줍니다. |
+| **Argo CD 설정** | Config 저장소의 `argocd/applicationset.yaml` · `project.yaml` 의 저장소 주소도 같은 저장소를 가리켜야 합니다. 두 저장소의 ApplicationSet 은 이름(`todo`)이 같아서 **동시에 적용하지 않습니다**. |
+| **중복 승격 PR** | 저장소를 바꿔도 같은 SHA 로 재실행하면 브랜치만 갱신하고 PR 을 중복으로 만들지 않는 동작은 같습니다. |
+
+### 9.6 검증한 내용
+
+수정한 `Update image tag` 단계를 워크플로에서 그대로 추출해, 두 저장소의 현재 `main` 내용으로 로컬에서 실행했습니다.
+
+| 시나리오 | 결과 |
+|---|---|
+| Helm 저장소 × dev · stg · prod | 모두 종료 코드 0, `envs/<env>/values.yaml` 의 `image.tag` 가 새 SHA 로 변경 |
+| Kustomize 저장소 × dev · stg · prod | 모두 종료 코드 0, `overlays/<env>/kustomization.yaml` 의 `newTag` 가 새 SHA 로 변경 |
+| Helm 저장소 + 다른 이미지 이름 | `image.repository(…) 와 env.IMAGE(…) 가 다릅니다` 로 실패 |
+| 어느 구조도 아닌 저장소 | "둘 다 없습니다" 로 실패 |
+
+GitHub Actions 에서 실제 실행한 결과는 이 문서에 반영하지 않았습니다. 변경을 push 한 뒤 `workflow_dispatch` 로 한 번 실행해 확인하세요.
+
+```bash
+gh workflow run ci-build-promote-publish.yml --ref main -f target_env=dev
+gh run list --workflow ci-build-promote-publish.yml --limit 3
+gh run view <run-id> --log        # "Update image tag" 단계의 출력 확인
 ```

@@ -49,11 +49,13 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  # 태그(:xxx) 없이 이름만. todo-lab-config 의 overlays/*/kustomization.yaml images[].name 과 정확히 같아야 한다
+  # 태그(:xxx) 없이 이름만. Config 저장소의 이미지 이름과 정확히 같아야 한다
+  #   Kustomize: overlays/*/kustomization.yaml 의 images[].name   Helm: charts/todo-app/values.yaml 의 image.repository
   IMAGE: ghcr.io/cstpeace0191/todo-lab
+  # 승격 대상 Config 저장소 — 하나만 활성화 (구조는 promote 의 Update 단계가 자동 판별: envs/<env>/values.yaml = Helm, overlays/<env> = Kustomize)
   #CONFIG_REPO: cstpeace0191/todo-lab-config_kustomize
   CONFIG_REPO: cstpeace0191/todo-lab-config_helm
-  
+
   # GCP Artifact Registry (publish 에서 ghcr 와 같은 이미지를 추가로 push). 승격 대상은 위 IMAGE(ghcr) 그대로
   GAR_REGISTRY: asia-northeast3-docker.pkg.dev
   GAR_IMAGE: asia-northeast3-docker.pkg.dev/ssu-agent-vertex-12345/suntaechung-repo/todo-lab
@@ -282,17 +284,33 @@ jobs:
           token: ${{ secrets.CONFIG_REPO_TOKEN }}
           path: config
           persist-credentials: false    # 토큰을 .git/config 에 남기지 않음 → push 는 아래에서 gh 로
-      - name: Update newTag (overlays/<env>)
+      - name: Update image tag (Helm envs/<env>/values.yaml 또는 Kustomize overlays/<env>)
         working-directory: config
         run: |
-          F="overlays/${TARGET_ENV}/kustomization.yaml"
-          # 이름이 다르면 yq 가 아무것도 바꾸지 않고 "이미 최신" 으로 오인되므로 먼저 확인
-          N=$(yq '[.images[] | select(.name == strenv(IMAGE))] | length' "$F")
-          if [ "$N" != "1" ]; then
-            echo "::error file=${F}::images[].name 이 '${IMAGE}' 인 항목이 정확히 1개여야 합니다 (현재 ${N}개). env.IMAGE 와 kustomization.yaml 의 이미지 이름을 맞추세요."
+          if [ -f "envs/${TARGET_ENV}/values.yaml" ]; then
+            # ── Helm: image.tag ──
+            F="envs/${TARGET_ENV}/values.yaml"
+            # 차트 기본값의 이미지 이름과 env.IMAGE 가 다르면 엉뚱한 이미지로 승격되므로 먼저 확인
+            REPO=$(yq '.image.repository' charts/todo-app/values.yaml)
+            if [ "$REPO" != "$IMAGE" ]; then
+              echo "::error file=charts/todo-app/values.yaml::image.repository('${REPO}') 와 env.IMAGE('${IMAGE}') 가 다릅니다."
+              exit 1
+            fi
+            yq -i '.image.tag = strenv(IMAGE_TAG)' "$F"
+          elif [ -f "overlays/${TARGET_ENV}/kustomization.yaml" ]; then
+            # ── Kustomize: images[].newTag ──
+            F="overlays/${TARGET_ENV}/kustomization.yaml"
+            # 이름이 다르면 yq 가 아무것도 바꾸지 않고 "이미 최신" 으로 오인되므로 먼저 확인
+            N=$(yq '[.images[] | select(.name == strenv(IMAGE))] | length' "$F")
+            if [ "$N" != "1" ]; then
+              echo "::error file=${F}::images[].name 이 '${IMAGE}' 인 항목이 정확히 1개여야 합니다 (현재 ${N}개). env.IMAGE 와 kustomization.yaml 의 이미지 이름을 맞추세요."
+              exit 1
+            fi
+            yq -i '(.images[] | select(.name == strenv(IMAGE))).newTag = strenv(IMAGE_TAG)' "$F"
+          else
+            echo "::error::${CONFIG_REPO} 에 envs/${TARGET_ENV}/values.yaml (Helm) 도 overlays/${TARGET_ENV}/kustomization.yaml (Kustomize) 도 없습니다."
             exit 1
           fi
-          yq -i '(.images[] | select(.name == strenv(IMAGE))).newTag = strenv(IMAGE_TAG)' "$F"
           cat "$F"
       - name: Open pull request on Config repository
         working-directory: config
