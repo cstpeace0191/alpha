@@ -406,6 +406,9 @@ Application  todo-helm-dev / -stg / -prod   ─▶  네임스페이스 todo-dev 
 
 ```bash
 # 1. 세 저장소의 변경을 main 에 커밋 · push
+#    - todo-lab9 는 반드시 GitHub cstpeace0191/todo-lab9 로 push (전환기가 읽는 저장소 · Actions 가 도는 저장소).
+#      소스를 받아 온 getting-started-todo-app-fastapi_mod 로 push 하면 안 됨 — 2026-12-02 확인 시점에
+#      todo-lab9 main 의 워크플로 CONFIG_REPO 는 옛 값(cstpeace0191/todo-lab-config)이라, push 전에 설치하면 옛 값을 읽음
 #    (todo-lab-config_helm · todo-lab-config_kustomize 의 argocd/ 새 파일이 main 에 있어야 todo-config 가 배포할 수 있음)
 
 # 2. 기존 ApplicationSet 삭제 → 옛 앱 3개와 리소스가 함께 삭제됨 (finalizer)
@@ -457,6 +460,7 @@ kubectl -n argocd get applicationset,application
 | **데이터 유실** | 볼륨이 `emptyDir`(SQLite) 라서 삭제된 앱의 데이터는 복구되지 않습니다. |
 | **삭제와 기동이 겹칠 수 있음** | 같은 네임스페이스를 쓰므로, 새 dev 의 자동 Sync 가 이전 앱의 삭제와 동시에 일어나면 일부 리소스가 지워졌다 다시 만들어질 수 있습니다. `selfHeal` 이 복구하며, 그래도 `Missing` 이면 `argocd app sync todo-<저장소>-dev` 로 다시 Sync 합니다. |
 | **argocd/ 파일이 먼저 push 되어 있어야 함** | 전환 대상 저장소의 `main` 에 새 `applicationset.yaml`(이름 `todo-helm` · `todo-kustomize`)이 없으면 `todo-config` 가 옛 이름을 배포합니다. |
+| **읽는 저장소는 `cstpeace0191/todo-lab9` 의 `main`** | 전환기는 GitHub Actions 가 도는 `todo-lab9` 저장소의 워크플로를 읽습니다. 소스를 받아 온 `getting-started-todo-app-fastapi_mod` 나 로컬 파일만 고쳐서는 전환되지 않고, **`todo-lab9` 로 push 해야** 합니다. |
 | **워크플로 파일이 깨지면 전환되지 않음** | Argo CD 가 이 파일을 YAML 로 읽습니다. 문법 오류 · `CONFIG_REPO` 줄 두 개 활성화(키 중복) · 파일 이름 변경이면 generator 가 오류를 냅니다 → `kubectl -n argocd describe applicationset todo-config-switch` 의 Conditions. |
 | **`todo-root`(App of Apps) 와 함께 쓰지 마세요** | 같은 `argocd/` 폴더를 `todo-config` 와 `todo-root` 가 함께 관리하게 됩니다. |
 | **네임스페이스는 남음** | 앱을 지워도 `todo-dev` 등 Namespace 는 빈 채로 남습니다. |

@@ -575,6 +575,7 @@ gh run view <run-id> --log        # "Update image tag" 단계의 출력 확인
 | `…_kustomize` | `todo-kustomize-dev`(자동 Sync) · `todo-kustomize-stg` · `todo-kustomize-prod` 존재, `todo-helm-*` 는 삭제 |
 
 - 이 워크플로는 **클러스터에 접근하지 않습니다.** push 한 파일을 Argo CD 가 Pull 해서(최대 1~4분) 전환합니다.
+- Argo CD 가 읽는 것은 **GitHub Actions 가 도는 `cstpeace0191/todo-lab9` 의 `main`** 입니다. 소스를 받아 온 `getting-started-todo-app-fastapi_mod` 로 push 한 변경에는 Actions · 전환기가 반응하지 않습니다.
 - **두 줄 중 하나만 활성화**하세요. 둘 다 켜면 YAML 키가 중복되어 Argo CD 가 값을 읽지 못해 전환되지 않습니다. 파일 이름을 바꾸거나 문법을 깨뜨려도 마찬가지입니다.
 - 전환하면 비활성 저장소의 **prod 도 삭제**됩니다 (서비스 중단 · 외부 IP 해제 · 데이터 유실).
 - 구조 · 설치 순서 · 타임라인 · 주의점은 `ArgoCD-workflow.md` 6절을 봅니다.
