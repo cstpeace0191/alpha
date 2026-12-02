@@ -563,3 +563,18 @@ gh workflow run ci-build-promote-publish.yml --ref main -f target_env=dev
 gh run list --workflow ci-build-promote-publish.yml --limit 3
 gh run view <run-id> --log        # "Update image tag" 단계의 출력 확인
 ```
+
+
+### 9.7 `CONFIG_REPO` 를 바꾸면 클러스터의 앱도 전환된다
+
+`env.CONFIG_REPO` 는 승격 PR 의 대상일 뿐 아니라 **Argo CD 가 읽는 스위치** 이기도 합니다. `argocd/config-switch.yaml`(클러스터에 1회 설치)의 ApplicationSet 이 이 워크플로 파일을 git files generator 로 읽어, 활성 저장소의 `argocd/` 폴더를 `todo-config` 앱으로 배포합니다.
+
+| `CONFIG_REPO` | 클러스터 |
+|---|---|
+| `…_helm` | `todo-helm-dev`(자동 Sync) · `todo-helm-stg` · `todo-helm-prod` 존재, `todo-kustomize-*` 는 삭제 |
+| `…_kustomize` | `todo-kustomize-dev`(자동 Sync) · `todo-kustomize-stg` · `todo-kustomize-prod` 존재, `todo-helm-*` 는 삭제 |
+
+- 이 워크플로는 **클러스터에 접근하지 않습니다.** push 한 파일을 Argo CD 가 Pull 해서(최대 1~4분) 전환합니다.
+- **두 줄 중 하나만 활성화**하세요. 둘 다 켜면 YAML 키가 중복되어 Argo CD 가 값을 읽지 못해 전환되지 않습니다. 파일 이름을 바꾸거나 문법을 깨뜨려도 마찬가지입니다.
+- 전환하면 비활성 저장소의 **prod 도 삭제**됩니다 (서비스 중단 · 외부 IP 해제 · 데이터 유실).
+- 구조 · 설치 순서 · 타임라인 · 주의점은 `ArgoCD-workflow.md` 6절을 봅니다.

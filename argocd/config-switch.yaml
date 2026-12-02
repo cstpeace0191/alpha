@@ -1,0 +1,65 @@
+# Config 저장소 전환기 (한 번만 클러스터에 설치 — 설치 후에는 워크플로의 CONFIG_REPO 만 고치고 push)
+#
+#   .github/workflows/ci-build-promote-publish.yml 의 env.CONFIG_REPO 를 Argo CD 가 읽어서
+#     cstpeace0191/todo-lab-config_helm       → Application todo-config 가 helm 저장소의 argocd/ 폴더를 배포
+#     cstpeace0191/todo-lab-config_kustomize  → Application todo-config 가 kustomize 저장소의 argocd/ 폴더를 배포
+#
+#   전환되면 (prune: true):
+#     ① 이전 저장소의 ApplicationSet(todo-helm | todo-kustomize)이 삭제 → 그 Application(todo-<저장소>-dev|stg|prod)과
+#        리소스(Deployment · Service)까지 삭제 (ApplicationSet 템플릿의 finalizer 덕분)
+#     ② 새 저장소의 ApplicationSet 이 생성 → Application 3개 생성, dev 는 자동 Sync 로 바로 기동, stg · prod 는 수동 Sync
+#
+#   설치:   kubectl apply -f argocd/config-switch.yaml
+#   확인:   kubectl -n argocd get applicationset,application
+#
+# 주의
+#   - 이 파일은 App 저장소(todo-lab9)에 있다. CONFIG_REPO 를 읽을 저장소와 같다 (Public 이라 인증 불필요)
+#   - Config 저장소의 argocd/root-app.yaml(App of Apps)과 함께 쓰지 않는다 — 같은 폴더를 두 앱이 관리하게 된다
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: todo-config-switch
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - git:
+        repoURL: https://github.com/cstpeace0191/getting-started-todo-app-fastapi_mod.git   # App 저장소 (todo-lab9)
+        revision: main
+        requeueAfterSeconds: 60          # 1분마다 CONFIG_REPO 변경 확인 (기본 3분)
+        files:
+          - path: .github/workflows/ci-build-promote-publish.yml     # 이 파일의 env.CONFIG_REPO 를 읽는다
+  template:
+    metadata:
+      name: todo-config                  # 이름이 고정 → 활성 저장소는 언제나 하나
+      labels:
+        config-repo: '{{ base .env.CONFIG_REPO }}'
+    spec:
+      project: default                   # AppProject todo 를 만드는 앱이라 todo 프로젝트 안에 둘 수 없음
+      source:
+        repoURL: 'https://github.com/{{ .env.CONFIG_REPO }}.git'
+        targetRevision: main
+        path: argocd
+        directory:
+          exclude: '{root-app.yaml,notifications-cm.yaml}'   # 자기 자신(App of Apps)과 알림 ConfigMap 은 제외
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: argocd
+      syncPolicy:
+        automated:
+          prune: true                    # 이전 저장소 리소스(ApplicationSet 등)를 삭제 ← 전환의 핵심
+          selfHeal: true
+        syncOptions:
+          - RespectIgnoreDifferences=true
+        retry:
+          limit: 3
+          backoff:
+            duration: 10s
+            factor: 2
+            maxDuration: 2m
+      ignoreDifferences:                 # PostSync Hook 이 elements 를 직접 고치므로 되돌리지 않는다
+        - group: argoproj.io
+          kind: ApplicationSet
+          jqPathExpressions:
+            - .spec.generators[0].list.elements

@@ -17,7 +17,7 @@
 #
 # 필요한 설정 (Settings → Secrets and variables → Actions)
 #   - GITHUB_TOKEN (자동)        : ghcr.io push — publish job 의 packages: write
-#   - secrets.CONFIG_REPO_TOKEN  : todo-lab-config 전용 Fine-grained PAT
+#   - secrets.CONFIG_REPO_TOKEN  : env.CONFIG_REPO 저장소 전용 Fine-grained PAT (저장소를 바꾸면 PAT 대상도 추가)
 #                                  (Contents · Pull requests = Read and write, 만료 90일 등)
 #   - vars.GCP_WIF_PROVIDER      : (선택) projects/<번호>/locations/global/workloadIdentityPools/<pool>/providers/<provider>
 #   - vars.GCP_SERVICE_ACCOUNT   : (선택) <sa>@<project>.iam.gserviceaccount.com — 저장소에 roles/artifactregistry.writer
@@ -52,7 +52,9 @@ env:
   # 태그(:xxx) 없이 이름만. Config 저장소의 이미지 이름과 정확히 같아야 한다
   #   Kustomize: overlays/*/kustomization.yaml 의 images[].name   Helm: charts/todo-app/values.yaml 의 image.repository
   IMAGE: ghcr.io/cstpeace0191/todo-lab
-  # 승격 대상 Config 저장소 — 하나만 활성화 (구조는 promote 의 Update 단계가 자동 판별: envs/<env>/values.yaml = Helm, overlays/<env> = Kustomize)
+  # 승격 대상 Config 저장소 — **하나만** 활성화 (구조는 promote 의 Update 단계가 자동 판별: envs/<env>/values.yaml = Helm, overlays/<env> = Kustomize)
+  #   이 값은 Argo CD(argocd/config-switch.yaml)도 읽는다 → 바꿔서 main 에 push 하면 클러스터의 앱이 전환된다:
+  #     비활성 저장소의 앱(todo-<저장소>-dev|stg|prod)은 삭제되고, 활성 저장소의 앱이 생성된다 (dev 는 자동 기동)
   #CONFIG_REPO: cstpeace0191/todo-lab-config_kustomize
   CONFIG_REPO: cstpeace0191/todo-lab-config_helm
 

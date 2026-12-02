@@ -330,3 +330,152 @@ gh pr create --fill
 | prod 외부 IP 가 브라우저에서 `This site can't be reached` (port-forward 는 됨) | 브라우저가 `https://` 로 접속 — Service 는 HTTP(80) 만 → `http://34.64.252.42` 로 직접 입력 (3-5-1) |
 | 승격 PR 머지 후에도 그대로 | Argo CD 폴링 대기(최대 3분) → `argocd app get todo-dev --refresh` |
 | promote job `images[].name 이 … 인 항목이 정확히 1개여야` | overlay 의 `name` 을 바꿈 → `name` 은 ghcr 유지, `newName` 사용 (4-3) |
+
+
+---
+
+## 6. Config 저장소 선택(`CONFIG_REPO`)에 따라 클러스터 앱 자동 전환
+
+워크플로의 `env.CONFIG_REPO` 한 줄을 Helm 저장소 ↔ Kustomize 저장소로 바꿔 `main` 에 push 하면, **비활성 저장소의 앱은 (있으면) 삭제하고 활성 저장소의 앱을 기동**합니다. 전환은 CI 가 아니라 **Argo CD 가 Git 을 읽어서** 합니다 (CI 는 여전히 클러스터에 접근하지 않습니다).
+
+> **앱 이름 안내** — 이 절부터 Application 이름은 `todo-<저장소>-<env>` (`todo-helm-dev`, `todo-kustomize-stg` …) 입니다. 앞 절(1~5절)의 `todo-dev` · `todo-stg` · `todo-prod` 는 이 기능을 넣기 전의 이름(진행 기록)입니다. 배포되는 **네임스페이스**(`todo-dev` · `todo-stg` · `todo-prod`)는 그대로입니다.
+
+### 6-1. 무엇을 하나
+
+| 활성 `CONFIG_REPO` | 클러스터에 있게 되는 앱 | 있으면 삭제되는 앱 |
+|---|---|---|
+| `cstpeace0191/todo-lab-config_helm` | `todo-helm-dev`(자동 Sync) · `todo-helm-stg` · `todo-helm-prod`(수동 Sync) | `todo-kustomize-*` |
+| `cstpeace0191/todo-lab-config_kustomize` | `todo-kustomize-dev`(자동 Sync) · `todo-kustomize-stg` · `todo-kustomize-prod`(수동 Sync) | `todo-helm-*` |
+
+```diff
+ env:
+   IMAGE: ghcr.io/cstpeace0191/todo-lab
+-  #CONFIG_REPO: cstpeace0191/todo-lab-config_kustomize
+-  CONFIG_REPO: cstpeace0191/todo-lab-config_helm
++  CONFIG_REPO: cstpeace0191/todo-lab-config_kustomize
++  #CONFIG_REPO: cstpeace0191/todo-lab-config_helm
+```
+
+### 6-2. 구조
+
+```
+todo-lab9 / .github/workflows/ci-build-promote-publish.yml
+     env.CONFIG_REPO: cstpeace0191/todo-lab-config_helm          ← 이 한 줄이 스위치
+        │  ① git files generator 가 1분마다 이 파일을 Pull 해서 CONFIG_REPO 를 읽음
+        ▼
+ApplicationSet  todo-config-switch      (todo-lab9/argocd/config-switch.yaml · 클러스터에 1회 설치)
+        │  ② Application todo-config 의 소스를 "CONFIG_REPO 저장소의 argocd/ 폴더" 로 지정
+        ▼
+Application  todo-config                (자동 Sync · prune)
+        │  ③ 그 저장소 argocd/ 의 AppProject todo · RBAC · ApplicationSet 을 배포
+        ▼
+ApplicationSet  todo-helm  (또는 todo-kustomize)
+        │  ④ elements(dev · stg · prod)마다 Application 생성
+        ▼
+Application  todo-helm-dev / -stg / -prod   ─▶  네임스페이스 todo-dev / todo-stg / todo-prod 의 Deployment · Service
+```
+
+`CONFIG_REPO` 가 바뀌면 ② 에서 `todo-config` 의 소스 저장소가 바뀌고, ③ 에서 **이전 저장소의 ApplicationSet 이 prune(삭제)** 됩니다. ApplicationSet 이 지워지면 그 Application 들이 지워지고, 템플릿의 finalizer(`resources-finalizer.argocd.argoproj.io`) 때문에 **Deployment · Service 까지 함께 삭제**됩니다. 새 저장소의 ApplicationSet 은 새로 만들어집니다.
+
+### 6-3. 추가 · 변경한 파일
+
+| 저장소 | 파일 | 내용 |
+|---|---|---|
+| `todo-lab9` | `argocd/config-switch.yaml` (신규) | 위 ①② 의 ApplicationSet `todo-config-switch`. 워크플로 파일을 git files generator 로 읽어 `todo-config` 를 만듦 |
+| `todo-lab9` | `.github/workflows/ci-build-promote-publish.yml` | `CONFIG_REPO` 주석에 "Argo CD 도 읽는다 · 하나만 활성화" 안내 (동작 변경 없음) |
+| Helm · Kustomize | `argocd/applicationset.yaml` | ApplicationSet 이름 `todo` → `todo-helm` / `todo-kustomize`, Application 이름 `todo-{{.env}}` → `todo-helm-{{.env}}` / `todo-kustomize-{{.env}}`, 라벨 `config`, **`auto`: dev 만 true** |
+| Helm · Kustomize | `argocd/project.yaml` | `sourceRepos` 에 **두 저장소 모두** 허용 |
+| Helm · Kustomize | `argocd/env-cleanup-rbac.yaml` | Hook 이 고칠 수 있는 이름을 새 이름으로 (`todo-helm` · `todo-helm-dev` · `todo-helm-stg` …) |
+| Helm | `charts/todo-app/templates/cleanup-job.yaml` · `values.yaml` | Hook 스크립트가 이름을 `APP_PREFIX` · `APPSET_NAME` 환경변수로 받음 (`cleanup.appPrefix` · `cleanup.appSetName`) |
+| Kustomize | `hooks/cleanup-previous/job.yaml` | 같은 환경변수 |
+
+### 6-4. 이름 · 정책을 이렇게 정한 이유
+
+| 결정 | 이유 |
+|---|---|
+| ApplicationSet · Application 이름을 저장소별로 분리 (`todo-helm-*` ≠ `todo-kustomize-*`) | 이름이 같으면(`todo`) 전환이 "삭제 후 생성" 이 아니라 **같은 앱의 소스만 바뀌는 것** 이 됩니다. 이름이 달라야 이전 저장소의 앱이 prune 되어 삭제되고 새 앱이 따로 생성됩니다. |
+| 네임스페이스는 `todo-<env>` 그대로 | 두 저장소가 같은 네임스페이스를 씁니다. 전환 때 이전 앱이 리소스를 지우고 새 앱이 다시 채웁니다. |
+| AppProject `todo` · Role `env-cleanup` 은 이름 공유, `sourceRepos` 는 양쪽 허용 | 전환 중에는 이전 저장소 앱이 삭제되는 동안 새 저장소 앱이 생성됩니다. 이전 저장소가 허용 목록에서 빠지면 삭제가 막힐 수 있어 둘 다 허용합니다. |
+| `auto`: **dev 만 true**, stg · prod 는 false | 전환하면 dev 는 바로 떠야 하지만, **stg 가 자동 Sync 이면 Sync 즉시 PostSync Hook 이 dev 를 삭제**합니다 (5절 Hook 규칙: stg Sync → dev 삭제, prod Sync → dev · stg 삭제). |
+| `todo-config` 에 `ignoreDifferences` + `RespectIgnoreDifferences=true` | Hook 이 ApplicationSet 의 `elements` 를 직접 고치므로, 자동 Sync 의 `selfHeal` 이 그것을 되돌리지 않게 합니다. |
+| `todo-config` 의 `directory.exclude: {root-app.yaml,notifications-cm.yaml}` | `root-app.yaml`(App of Apps)은 같은 폴더를 두 앱이 관리하게 만들고, `notifications-cm.yaml` 은 클러스터의 알림 설정을 덮어씁니다. |
+
+### 6-5. 설치 순서 (처음 한 번)
+
+이미 `todo` ApplicationSet 으로 앱이 떠 있다면 **먼저 지우고** 전환기를 설치합니다. 새 구성의 어느 저장소에도 `todo` 라는 ApplicationSet 은 없으므로, 남겨 두면 같은 네임스페이스를 쓰는 옛 앱이 계속 남습니다.
+
+```bash
+# 1. 세 저장소의 변경을 main 에 커밋 · push
+#    (todo-lab-config_helm · todo-lab-config_kustomize 의 argocd/ 새 파일이 main 에 있어야 todo-config 가 배포할 수 있음)
+
+# 2. 기존 ApplicationSet 삭제 → 옛 앱 3개와 리소스가 함께 삭제됨 (finalizer)
+kubectl -n argocd delete applicationset todo
+kubectl -n argocd get applications            # No resources found 가 될 때까지 대기
+
+# 3. 전환기 설치 (todo-lab9 폴더에서)
+kubectl apply -f argocd/config-switch.yaml
+
+# 4. 확인
+kubectl -n argocd get applicationset,application
+```
+
+- 3번 직후 1분 이내에 `todo-config` 가 만들어지고, 현재 `CONFIG_REPO` 저장소의 `argocd/` 가 배포됩니다.
+- 새 ApplicationSet 이 Application 3개를 만들고, `todo-<저장소>-dev` 는 자동 Sync 로 기동합니다. stg · prod 는 `OutOfSync / Missing` 으로 대기합니다.
+
+### 6-6. 평소 전환하는 방법
+
+1. 워크플로의 `CONFIG_REPO` 두 줄 중 하나를 주석 처리하고 다른 줄을 활성화합니다 (6-1 의 diff).
+2. `main` 에 커밋 · push 합니다.
+3. 약 1~4분 안에 전환됩니다. 바로 반영하려면:
+   ```bash
+   kubectl -n argocd annotate applicationset todo-config-switch argocd.argoproj.io/application-set-refresh=true --overwrite
+   kubectl -n argocd annotate application todo-config argocd.argoproj.io/refresh=hard --overwrite
+   ```
+4. 확인:
+   ```bash
+   kubectl -n argocd get applicationset,application
+   kubectl -n argocd get application todo-config -o jsonpath='{.spec.source.repoURL}{"\n"}'
+   ```
+
+### 6-7. 전환할 때 일어나는 일 (예: helm → kustomize)
+
+| 순서 | 누가 | 동작 |
+|---|---|---|
+| 1 | 사람 | `CONFIG_REPO` 를 kustomize 로 바꿔 push |
+| 2 | ApplicationSet `todo-config-switch` | (최대 1분) 워크플로 파일을 다시 읽어 `env.CONFIG_REPO` 가 바뀐 것을 감지 |
+| 3 | 〃 | Application `todo-config` 의 소스를 `todo-lab-config_kustomize` 의 `argocd/` 로 변경 |
+| 4 | application-controller (`todo-config`) | 새 저장소의 AppProject · RBAC · ApplicationSet `todo-kustomize` 를 적용하고, 새 저장소에 없는 **ApplicationSet `todo-helm` 을 prune** (prune 은 마지막에 수행) |
+| 5 | ApplicationSet 컨트롤러 | `todo-helm` 이 지워지며 `todo-helm-dev/stg/prod` 삭제 → finalizer 가 `todo-dev/stg/prod` 네임스페이스의 Deployment · Service 삭제 |
+| 6 | ApplicationSet `todo-kustomize` | `todo-kustomize-dev/stg/prod` 생성 → dev 는 자동 Sync 로 기동, stg · prod 는 대기 |
+| 7 | 사람 | 필요하면 stg · prod 를 Sync (5절 Hook 규칙 적용) |
+
+### 6-8. 주의할 점
+
+| 항목 | 내용 |
+|---|---|
+| **prod 도 삭제됩니다** | 비활성 저장소의 **세 앱 모두** 삭제됩니다. 전환하면 prod 의 Deployment · Service(LoadBalancer)가 지워져 **서비스가 중단**되고 외부 IP 가 해제됩니다. 새 prod 는 수동 Sync 이고 **외부 IP 가 새로 할당**됩니다. |
+| **데이터 유실** | 볼륨이 `emptyDir`(SQLite) 라서 삭제된 앱의 데이터는 복구되지 않습니다. |
+| **삭제와 기동이 겹칠 수 있음** | 같은 네임스페이스를 쓰므로, 새 dev 의 자동 Sync 가 이전 앱의 삭제와 동시에 일어나면 일부 리소스가 지워졌다 다시 만들어질 수 있습니다. `selfHeal` 이 복구하며, 그래도 `Missing` 이면 `argocd app sync todo-<저장소>-dev` 로 다시 Sync 합니다. |
+| **argocd/ 파일이 먼저 push 되어 있어야 함** | 전환 대상 저장소의 `main` 에 새 `applicationset.yaml`(이름 `todo-helm` · `todo-kustomize`)이 없으면 `todo-config` 가 옛 이름을 배포합니다. |
+| **워크플로 파일이 깨지면 전환되지 않음** | Argo CD 가 이 파일을 YAML 로 읽습니다. 문법 오류 · `CONFIG_REPO` 줄 두 개 활성화(키 중복) · 파일 이름 변경이면 generator 가 오류를 냅니다 → `kubectl -n argocd describe applicationset todo-config-switch` 의 Conditions. |
+| **`todo-root`(App of Apps) 와 함께 쓰지 마세요** | 같은 `argocd/` 폴더를 `todo-config` 와 `todo-root` 가 함께 관리하게 됩니다. |
+| **네임스페이스는 남음** | 앱을 지워도 `todo-dev` 등 Namespace 는 빈 채로 남습니다. |
+| **승격 PR 의 대상** | 전환은 클러스터만 바꿉니다. 승격 PR 은 `CONFIG_REPO` 저장소로 올라가므로, 해당 저장소가 `CONFIG_REPO_TOKEN`(PAT)의 대상에 포함되어 있어야 합니다. |
+| **전환 후 Hook 의 이름** | Helm 은 `cleanup.appPrefix` · `cleanup.appSetName`, Kustomize 는 Job 환경변수가 `todo-helm` / `todo-kustomize` 입니다. 이름을 바꾸면 RBAC 의 `resourceNames` 도 함께 바꿉니다. |
+
+### 6-9. 검증한 것과 하지 않은 것
+
+| 구분 | 내용 |
+|---|---|
+| ✅ 확인함 | `yq` 로 워크플로의 `env.CONFIG_REPO` 를 읽으면 `cstpeace0191/todo-lab-config_helm` · 두 저장소 모두 `helm lint --strict` / `kubectl kustomize` 렌더링 통과 · Hook 스크립트 문법(`sh -n`) · 새 Job 환경변수(`APP_PREFIX` · `APPSET_NAME`) · `config-switch.yaml` · 두 저장소의 `project` · `rbac` · `applicationset` 을 **서버 dry-run**(적용 없이 스키마 검증)으로 통과 |
+| ⚠️ 확인하지 못함 | 실제 클러스터에서 git files generator 가 워크플로 YAML 을 읽는 동작, `todo-config` 가 소스를 바꿀 때의 prune · 삭제 순서와 겹침. 설치 후 첫 전환은 prod 가 지워져도 괜찮은 때에 한 번 시험하세요. |
+
+### 6-10. 되돌리기
+
+```bash
+# 전환 기능만 끄기 (이미 떠 있는 앱은 남음: todo-config 에 finalizer 가 없으므로 리소스는 지워지지 않음)
+kubectl -n argocd delete applicationset todo-config-switch
+```
+
+- 이후에는 남아 있는 ApplicationSet(`todo-helm` 또는 `todo-kustomize`)을 직접 관리하거나, 원하는 저장소의 `argocd/applicationset.yaml` 을 `kubectl apply` 합니다.
+- 완전히 비우려면 `kubectl -n argocd delete applicationset todo-helm todo-kustomize --ignore-not-found` (앱과 리소스도 함께 삭제됩니다).
