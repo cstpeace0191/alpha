@@ -1,0 +1,45 @@
+name: deploy-cloud-run
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read              # 기본은 읽기 전용 (최소 권한)
+concurrency:                  # 프로덕션 배포는 한 번에 하나씩, 순서대로
+  group: deploy-production
+  cancel-in-progress: false
+env:
+  GAR_REGISTRY: asia-northeast3-docker.pkg.dev
+  GAR_IMAGE: asia-northeast3-docker.pkg.dev/ssu-agent-vertex-12345/suntaechung-repo/todo-lab
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    permissions:
+      contents: read
+      id-token: write         # GitHub OIDC → GCP WIF (키 파일 없음)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - id: gcp
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093  # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+          token_format: access_token
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
+        with:
+          registry: ${{ env.GAR_REGISTRY }}
+          username: oauth2accesstoken
+          password: ${{ steps.gcp.outputs.access_token }}
+      - name: Build & push (target final)
+        run: |
+          docker build --target final -t "$GAR_IMAGE:$GITHUB_SHA" .
+          docker push "$GAR_IMAGE:$GITHUB_SHA"
+      - uses: google-github-actions/deploy-cloudrun@2028e2d7d30a78c6910e0632e48dd561b064884d  # v3.0.1
+        with:
+          service: todo-lab
+          region: asia-northeast3
+          image: ${{ env.GAR_IMAGE }}:${{ github.sha }}
+          flags: --port=3000    # 컨테이너가 3000 에서 listen (Cloud Run 기본 8080)
